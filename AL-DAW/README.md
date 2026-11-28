@@ -63,3 +63,7 @@ Braucht `bash` und `python3`.
 - `1.0.0`: erste stabile Version.
 
 Bei jeder Änderung: `VERSION` erhöhen, Eintrag in `CHANGELOG.md` schreiben, `./build.sh` ausführen.
+
+## Lizenz
+
+Frei nutzbar für Schulen: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de). Nutzen, weitergeben und verändern ist erlaubt, solange der Name genannt wird, nichts verkauft wird und Änderungen unter derselben Lizenz weitergegeben werden. Details in [LICENSE](LICENSE).
