@@ -3,13 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AL-DAW</title>
-<meta http-equiv="refresh" content="0; url=AL-DAW/dist/AL-DAW.html">
-<link rel="canonical" href="AL-DAW/dist/AL-DAW.html">
-<script>location.replace("AL-DAW/dist/AL-DAW.html" + location.search + location.hash);</script>
-<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;color:#333}a{color:#0a66c2}</style>
+<title>AL-DAW – Musikstudio im Browser</title>
+<meta name="description" content="Ein Musikstudio im Browser für die 5. und 6. Klasse: Spuren, Loops, Instrumente und ein Lernpfad mit 11 Missionen. Ohne Installation und ohne Konto.">
+<meta property="og:title" content="AL-DAW">
+<meta property="og:description" content="Ein Musikstudio im Browser für die 5. und 6. Klasse: Spuren, Loops, Instrumente und ein Lernpfad mit 11 Missionen. Ohne Installation und ohne Konto.">
+<meta property="og:image" content="https://mrprimeminister6.github.io/AL-DAW/docs/bilder/lernpfad.png">
+<style>
+:root{--bg:#1e222b;--band:#161921;--ink:#f2f0e8;--soft:#a9a89e;--line:#343945;--a1:#ffc23d;--a2:#ffc23d;--btnfg:#231a00;--card:#262b35}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3,.btn,.mark{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:700;letter-spacing:-.01em}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--a1);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.band{background:var(--band);border-bottom:2px solid var(--line);padding:56px 0 60px}
+.mark{font-size:clamp(42px,7vw,76px);line-height:1;margin:0 0 16px}
+.mark span{color:var(--a1)}
+.lead{font-size:20px;color:var(--soft);margin:0 0 28px;max-width:36em}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;font-size:19px;text-decoration:none;border-radius:10px;padding:13px 24px;border:2px solid transparent}
+.btn.primary{background:var(--a1);color:var(--btnfg)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--soft)}
+.meta{margin:18px 0 0;font-size:15px;color:var(--soft)}
+main{padding:64px 0 24px}
+main h2{font-size:32px;margin:0 0 8px}
+.intro{color:var(--soft);margin:0 0 44px;max-width:40em}
+.feat{display:grid;grid-template-columns:5fr 7fr;gap:40px;align-items:center;margin-bottom:64px}
+.feat.rev{grid-template-columns:7fr 5fr}.feat.rev .txt{order:2}
+.feat h3{font-size:26px;margin:0 0 10px;color:var(--a2)}
+.feat p{margin:0 0 10px}
+.feat ul{margin:0;padding-left:1.2em;color:var(--soft)}
+.shot{margin:0;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.shot img{display:block;width:100%;height:auto;border-radius:8px}
+.box{border-top:2px solid var(--line);padding:48px 0 56px}
+.box h2{font-size:28px;margin:0 0 22px}
+.box dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:24px 36px;margin:0}
+.box dt{font-weight:700}
+.box dd{margin:2px 0 0;color:var(--soft)}
+.box p{max-width:44em;color:var(--soft);margin:0 0 10px}
+footer{border-top:2px solid var(--line);padding:26px 0 40px;color:var(--soft);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+@media (max-width:760px){.feat,.feat.rev{grid-template-columns:1fr;gap:18px}.feat.rev .txt{order:0}.band{padding:40px 0 44px}}
+</style>
 </head>
 <body>
-<p>AL-DAW wird geöffnet … Falls nichts passiert: <a href="AL-DAW/dist/AL-DAW.html">hier klicken</a>.</p>
+<header class="band">
+ <div class="wrap">
+  <h1 class="mark">AL-<span>DAW</span></h1>
+  <p class="lead">Ein Musikstudio im Browser: Spuren, Clips, Loops und Instrumente. Im Lernpfad lernen die Kinder in 11 Missionen, wie ein Song entsteht. Ohne Installation und ohne Konto.</p>
+  <div class="actions">
+   <a class="btn primary" href="AL-DAW/dist/AL-DAW.html">App öffnen</a>
+   <a class="btn ghost" href="AL-DAW/dist/AL-DAW.html" download="AL-DAW.html">Herunterladen</a>
+  </div>
+  <p class="meta"><span id="ver">Alpha-Version</span> · für Chrome und Edge · <a href="https://github.com/mrprimeminister6/AL-DAW/blob/main/AL-DAW/CHANGELOG.md">Was ist neu?</a></p>
+ </div>
+</header>
+<main class="wrap">
+ <h2>Vom ersten Klick zum eigenen Song</h2>
+ <p class="intro">Der Lernpfad schaltet die Funktionen nach und nach frei. Nach allen Missionen ist das freie Studio offen.</p>
+  <article class="feat">
+   <div class="txt">
+    <h3>Lernpfad</h3>
+    <p>Jede Mission erklärt eine Sache und gibt kleine Aufgaben. Wer nicht weiterkommt, holt sich einen Tipp.</p>
+    <ul><li>11 Missionen</li><li>Hilfe-Modus erklärt jeden Knopf</li><li>Tipps auf Abruf</li></ul>
+   </div>
+   <figure class="shot"><img src="docs/bilder/lernpfad.png" alt="Mission 1 «Willkommen im Studio»: ein fertiger Song mit Spuren, rechts die Aufgaben" width="1366" height="768" loading="lazy"></figure>
+  </article>
+  <article class="feat rev">
+   <div class="txt">
+    <h3>Freies Studio</h3>
+    <p>Im freien Studio bauen die Kinder eigene Songs aus Loops, Instrumenten und eigenen Sounds.</p>
+    <ul><li>Loop-Bibliothek mit 6 Musikrichtungen</li><li>15 Instrumente, Drum-Sequencer, Piano-Roll</li><li>Export als Audiodatei</li></ul>
+   </div>
+   <figure class="shot"><img src="docs/bilder/studio.png" alt="Freies Studio mit fünf Spuren und vielen Clips, links die Loop-Bibliothek" width="1366" height="768" loading="lazy"></figure>
+  </article>
+</main>
+<section class="box"><div class="wrap"><h2>Gut zu wissen</h2><dl><div><dt>Browser</dt><dd>Am besten Chrome oder Edge auf Laptop oder Tablet.</dd></div><div><dt>Kopfhörer</dt><dd>Mit Kopfhörern klingt es am besten und stört niemanden.</dd></div><div><dt>Daten</dt><dd>Profile, Songs und eigene Sounds bleiben im Browser. Nichts wird ins Internet geschickt.</dd></div><div><dt>Ohne Internet</dt><dd>Die Datei läuft auch offline. Nur die Schrift wird dann durch eine Ersatzschrift ersetzt.</dd></div></dl></div></section>
+
+<footer><div class="wrap"><span>Entwickelt mit Claude am Schulhaus Altstetterstrasse, Zürich</span><span>Frei nutzbar für Schulen (<a href="https://github.com/mrprimeminister6/AL-DAW/blob/main/LICENSE">Lizenz CC BY-NC 4.0</a>) · <a href="https://github.com/mrprimeminister6/AL-DAW">Code auf GitHub</a></span></div></footer>
+<script>
+// Versionsnummer aus CHANGELOG.md lesen, damit diese Seite nie von Hand angepasst werden muss
+fetch('AL-DAW/CHANGELOG.md').then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/^##\s+\[?(\d+\.\d+(?:\.\d+)?)(?:-(alpha|beta))?/mi);if(m)document.getElementById('ver').textContent=(m[2]?m[2][0].toUpperCase()+m[2].slice(1)+' ':'Version ')+m[1]}).catch(()=>{});
+</script>
 </body>
 </html>
