@@ -1,5 +1,7 @@
 # AL-DAW
 
+![Titelbild](docs/bilder/titelbild.jpg)
+
 Ein Musikstudio im Browser für Kinder der 5. und 6. Klasse: Spuren, Clips, Loops und Instrumente, mit einem Lernpfad in 11 Missionen. Entwickelt mit Claude am Schulhaus Altstetterstrasse, Zürich.
 
 ![Lernpfad](docs/bilder/lernpfad.png)
