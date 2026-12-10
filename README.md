@@ -14,8 +14,8 @@ Sobald das Repository öffentlich und GitHub Pages eingeschaltet ist:
 
 | Für wen | Adresse |
 |---|---|
-| Startseite (Lehrpersonen, Eltern) | https://mrprimeminister6.github.io/AL-DAW/ |
-| Direkt zur App | https://mrprimeminister6.github.io/AL-DAW/AL-DAW/dist/AL-DAW.html |
+| Startseite (Lehrpersonen, Eltern) | https://schule-al.github.io/AL-DAW/ |
+| Direkt zur App | https://schule-al.github.io/AL-DAW/AL-DAW/dist/AL-DAW.html |
 
 ## Lizenz
 **Frei nutzbar für Schulen:** [CC BY-NC 4.0](LICENSE). Name und Logo des Schulhauses Altstetterstrasse sind ausgenommen.

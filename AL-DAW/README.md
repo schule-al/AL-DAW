@@ -8,7 +8,7 @@ Ein Musikstudio im Browser für Kinder der 5. und 6. Klasse (10–13 Jahre). Die
 
 Sobald GitHub Pages eingeschaltet ist, läuft die App direkt im Browser unter:
 
-**https://mrprimeminister6.github.io/AL-DAW/**
+**https://schule-al.github.io/AL-DAW/**
 
 Einschalten: im Repo auf *Settings → Pages*, bei *Source* «Deploy from a branch» wählen, Branch `main` und Ordner `/ (root)`, dann *Save*. Die Seite `index.html` im Hauptordner leitet direkt zur App weiter. Die Datei `.nojekyll` sorgt dafür, dass GitHub die Dateien unverändert ausliefert.
 

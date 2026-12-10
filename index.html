@@ -7,7 +7,7 @@
 <meta name="description" content="Ein Musikstudio im Browser für die 5. und 6. Klasse: Spuren, Loops, Instrumente und ein Lernpfad mit 11 Missionen. Ohne Installation und ohne Konto.">
 <meta property="og:title" content="AL-DAW">
 <meta property="og:description" content="Ein Musikstudio im Browser für die 5. und 6. Klasse: Spuren, Loops, Instrumente und ein Lernpfad mit 11 Missionen. Ohne Installation und ohne Konto.">
-<meta property="og:image" content="https://mrprimeminister6.github.io/AL-DAW/docs/bilder/lernpfad.png">
+<meta property="og:image" content="https://schule-al.github.io/AL-DAW/docs/bilder/lernpfad.png">
 <style>
 :root{--bg:#1e222b;--band:#161921;--ink:#f2f0e8;--soft:#a9a89e;--line:#343945;--a1:#ffc23d;--a2:#ffc23d;--btnfg:#231a00;--card:#262b35}
 *{box-sizing:border-box}
@@ -57,7 +57,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 2
    <a class="btn primary" href="AL-DAW/dist/AL-DAW.html">App öffnen</a>
    <a class="btn ghost" href="AL-DAW/dist/AL-DAW.html" download="AL-DAW.html">Herunterladen</a>
   </div>
-  <p class="meta"><span id="ver">Alpha-Version</span> · für Chrome und Edge · <a href="https://github.com/mrprimeminister6/AL-DAW/blob/main/AL-DAW/CHANGELOG.md">Was ist neu?</a></p>
+  <p class="meta"><span id="ver">Alpha-Version</span> · für Chrome und Edge · <a href="https://github.com/schule-al/AL-DAW/blob/main/AL-DAW/CHANGELOG.md">Was ist neu?</a></p>
  </div>
 </header>
 <main class="wrap">
@@ -82,7 +82,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 2
 </main>
 <section class="box"><div class="wrap"><h2>Gut zu wissen</h2><dl><div><dt>Browser</dt><dd>Am besten Chrome oder Edge auf Laptop oder Tablet.</dd></div><div><dt>Kopfhörer</dt><dd>Mit Kopfhörern klingt es am besten und stört niemanden.</dd></div><div><dt>Daten</dt><dd>Profile, Songs und eigene Sounds bleiben im Browser. Nichts wird ins Internet geschickt.</dd></div><div><dt>Ohne Internet</dt><dd>Die Datei läuft auch offline. Nur die Schrift wird dann durch eine Ersatzschrift ersetzt.</dd></div></dl></div></section>
 
-<footer><div class="wrap"><span>Entwickelt mit Claude am Schulhaus Altstetterstrasse, Zürich</span><span>Frei nutzbar für Schulen (<a href="https://github.com/mrprimeminister6/AL-DAW/blob/main/LICENSE">Lizenz CC BY-NC 4.0</a>) · <a href="https://github.com/mrprimeminister6/AL-DAW">Code auf GitHub</a></span></div></footer>
+<footer><div class="wrap"><span>Entwickelt mit Claude am Schulhaus Altstetterstrasse, Zürich</span><span>Frei nutzbar für Schulen (<a href="https://github.com/schule-al/AL-DAW/blob/main/LICENSE">Lizenz CC BY-NC 4.0</a>) · <a href="https://github.com/schule-al/AL-DAW">Code auf GitHub</a></span></div></footer>
 <script>
 // Versionsnummer aus CHANGELOG.md lesen, damit diese Seite nie von Hand angepasst werden muss
 fetch('AL-DAW/CHANGELOG.md').then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/^##\s+\[?(\d+\.\d+(?:\.\d+)?)(?:-(alpha|beta))?/mi);if(m)document.getElementById('ver').textContent=(m[2]?m[2][0].toUpperCase()+m[2].slice(1)+' ':'Version ')+m[1]}).catch(()=>{});
