@@ -1,6 +1,6 @@
 /* ================= AL-DAW Oberfläche ================= */
 let HDR = 210;
-const px = () => S.zoom / 16;
+const px = () => S.zoom / BL();
 function render() { if (!P()) return; UNL = unlocked(); renderTop(); renderBrowser(); renderArr(); renderDetail(); renderMission(); applyLocks(); }
 function applyLocks() {
   $$('[data-feat]').forEach(el => { const ok = el.dataset.feat.split('|').some(f => has(f)); el.classList.toggle('locked', !ok); el.classList.toggle('lockable', !ok); });
@@ -51,20 +51,27 @@ function renderTop() {
     h('button.btn', { help: 'tostart', feat: 'transport', 'aria-label': 'Zum Anfang', html: IC.start, onclick: () => { const st = loopOn() ? loopRange()[0] : 0; if (Seq.playing) play(st); else { S.pos = st; updatePlayhead(true); } } }),
     h('button.btn', { id: 'playBtn', help: 'play', feat: 'transport', 'aria-label': 'Abspielen', html: Seq.playing ? IC.stop : IC.play, class: Seq.playing ? 'on' : '', onclick: togglePlay }),
     h('button.btn', { id: 'loopBtn', help: 'loopbtn', feat: 'loop', class: P().loop.on ? 'on' : '', 'aria-label': 'Schleife', html: IC.loop, onclick: toggleLoop }),
-    h('button.btn', { id: 'metroBtn', help: 'metro', feat: 'tempo', class: S.metro ? 'on' : '', 'aria-label': 'Metronom', html: IC.metro, onclick: e => { S.metro = !S.metro; e.currentTarget.classList.toggle('on', S.metro); } }));
+    h('button.btn', { id: 'metroBtn', help: 'metro', feat: 'tempo', class: S.metro ? 'on' : '', 'aria-label': 'Metronom', html: IC.metro, onclick: e => { S.metro = !S.metro; e.currentTarget.classList.toggle('on', S.metro); } }),
+    h('button.btn.toprec', { id: 'recTop', help: 'recTop', feat: 'sounds|instruments|drums', class: (MicRec.state ? (MicRec.state.counting ? 'count ' : 'on ') : S.rec ? 'on ' : ''), 'aria-label': 'Aufnehmen', html: IC.rec, onclick: recordButton }));
   const bpmIn = h('input', { id: 'bpmIn', type: 'number', min: 50, max: 200, value: P().bpm, 'aria-label': 'Tempo in BPM', onchange: e => setBpm(+e.target.value) });
-  const bpm = h('div.grp.bpm', { help: 'bpm', feat: 'tempo' }, h('span.lbl', null, 'BPM'), h('button.btn', { onclick: () => setBpm(P().bpm - 5), 'aria-label': 'Langsamer' }, '−'), bpmIn, h('button.btn', { onclick: () => setBpm(P().bpm + 5), 'aria-label': 'Schneller' }, '+'));
+  const tAuto = P().master && P().master.auto.tempo && P().master.auto.tempo.length;
+  const bpm = h('div.grp.bpm', { help: tAuto ? 'bpmAuto' : 'bpm', feat: 'tempo', class: tAuto ? 'tauto' : '' }, h('span.lbl', null, tAuto ? 'BPM ~' : 'BPM'), h('button.btn', { onclick: () => setBpm(P().bpm - 5), 'aria-label': 'Langsamer' }, '−'), bpmIn, h('button.btn', { onclick: () => setBpm(P().bpm + 5), 'aria-label': 'Schneller' }, '+'));
+  const sigSel = h('select.sel', { 'aria-label': 'Taktart', onchange: e => setSig(e.target.value) }, Object.values(SIGS).map(g => h('option', { value: g.name, selected: (P().sig || '4/4') === g.name ? 'selected' : null }, g.name)));
+  const sig = h('div.grp', { help: 'sig', feat: 'arrange', style: 'display:flex;align-items:center' }, h('span.lbl', null, 'Takt'), sigSel);
   const pos = h('div.grp', { help: 'position' }, h('div.pos', { id: 'posDisp' }, fmtPos(S.pos)));
-  const gridSel = h('select.sel', { 'aria-label': 'Raster', onchange: e => { S.grid = +e.target.value; } }, [[16, '1 Takt'], [8, '½ Takt'], [4, '1 Schlag'], [1, '1/16']].map(([v, l]) => h('option', { value: v, selected: S.grid === v ? 'selected' : null }, l)));
-  const view = h('div.grp', h('span', { help: 'grid', feat: 'edit', style: 'display:flex;align-items:center' }, h('span.lbl', null, 'Raster'), gridSel), h('span', { help: 'zoom', style: 'display:flex;gap:3px' }, h('button.btn', { 'aria-label': 'Verkleinern', html: IC.zout, onclick: () => setZoom(S.zoom / 1.3) }), h('button.btn', { 'aria-label': 'Vergrössern', html: IC.zin, onclick: () => setZoom(S.zoom * 1.3) })));
+  const gridSel = h('select.sel', { 'aria-label': 'Raster', onchange: e => { S.grid = e.target.value; } }, [['bar', '1 Takt'], ['half', '½ Takt'], ['beat', '1 Schlag'], ['16', '1/16']].map(([v, l]) => h('option', { value: v, selected: S.grid === v ? 'selected' : null }, l)));
+  const view = h('div.grp', h('span', { help: 'grid', feat: 'edit', style: 'display:flex;align-items:center' }, h('span.lbl', null, 'Raster'), gridSel), h('span', { help: 'zoom', style: 'display:flex;gap:3px' }, h('button.btn', { 'aria-label': 'Verkleinern', html: IC.zout, onclick: () => setZoom(S.zoom / 1.3) }), h('button.btn', { 'aria-label': 'Vergrössern', html: IC.zin, onclick: () => setZoom(S.zoom * 1.3) })),
+    h('button.btn', { id: 'cutBtn', help: 'cutTool', feat: 'edit', class: S.tool === 'cut' ? 'on' : '', 'aria-label': 'Schere', html: IC.cut, onclick: toggleCutTool }));
   const mm = h('div.mmeter', { help: 'master' }, h('i', { id: 'mMeter' }));
   let mBtn = null;
   if (S.mode === 'learn') {
     const m = curM(); const done = m.steps.filter(st => stepDone(m, st)).length;
-    mBtn = h('button.btn.learn', { help: 'mission', onclick: () => { S.missionOpen = !S.missionOpen; applyMissionOpen(); } }, `Mission ${S.prof.cur + 1}/${MISSIONS.length}`, h('span', { style: 'opacity:.75;font-weight:500' }, ` · ${done}/${m.steps.length}`));
-  } else mBtn = h('span.modechip', null, 'Freies Studio');
-  const right = h('div.grp', mm, mBtn, h('button.btn', { help: 'menu', 'aria-label': 'Menü', html: IC.menu, onclick: e => openMainMenu(e.currentTarget) }), h('button.btn', { id: 'helpBtn', help: 'helpbtn', class: S.help ? 'on' : '', onclick: toggleHelp, 'aria-label': 'Hilfe' }, h('b', { style: 'font-size:16px' }, '?')));
-  top.append(logo, hist, tr, bpm, h('div.grp', keyBtn), pos, view, h('div.spacer'), right);
+    mBtn = h('button.btn.learn', { help: 'mission', onclick: () => { S.missionOpen = !S.missionOpen; applyMissionOpen(); } }, h('span.mlong', null, 'Mission '), `${S.prof.cur + 1}/${MISSIONS.length}`, h('span.mprog2', { style: 'opacity:.75;font-weight:500' }, ` · ${done}/${m.steps.length}`));
+  } else mBtn = h('span.modechip.topmode', null, 'Freies Studio');
+  const load = h('button.loadchip.l' + Load.level, { id: 'loadChip', help: 'loadChip', class: S.settings.perf ? 'perf' : '', 'aria-label': 'Computer-Last', onclick: togglePerf }, h('i'), h('i'), h('i'));
+  const midiChip = S.midi && S.midi.names.length ? h('span.modechip.midichip', { help: 'midiChip' }, 'MIDI') : null;
+  const right = h('div.grp', midiChip, load, mm, mBtn, h('button.btn', { help: 'menu', 'aria-label': 'Menü', html: IC.menu, onclick: e => openMainMenu(e.currentTarget) }), h('button.btn', { id: 'helpBtn', help: 'helpbtn', class: S.help ? 'on' : '', onclick: toggleHelp, 'aria-label': 'Hilfe' }, h('b', { style: 'font-size:16px' }, '?')));
+  top.append(logo, hist, tr, bpm, sig, h('div.grp', keyBtn), pos, view, h('div.spacer'), right);
   renderSaveBtn();
 }
 function logoMark() { const src = LS.get('aldaw.logo', null); return src ? `<img alt="Schullogo" src="${src}">` : '<span style="font-family:var(--f-logo);font-weight:700;color:var(--accent-ink);font-size:13px">AL</span>'; }
@@ -99,7 +106,12 @@ function setSongKey(id) {
 }
 function setBpm(v) { v = Math.max(50, Math.min(200, Math.round(v || 110))); if (v === P().bpm) { $('#bpmIn').value = v; return; } commit(() => P().bpm = v, { noRender: true }); $('#bpmIn').value = v; emit('bpm'); }
 function setZoom(z) { const sc = $('#arrScroll'); const center = sc ? (sc.scrollLeft + sc.clientWidth / 2 - HDR) / S.zoom : 0; S.zoom = Math.max(20, Math.min(240, z)); renderArr(); const sc2 = $('#arrScroll'); if (sc2) sc2.scrollLeft = center * S.zoom + HDR - sc2.clientWidth / 2; }
-function fmtPos(s) { const b = Math.floor(s / 16) + 1, beat = Math.floor((s % 16) / 4) + 1; return b + '.' + beat; }
+function fmtPos(s) { const B = BL(), b = Math.floor(s / B) + 1, beat = Math.floor((s % B) / BEAT()) + 1; return b + '.' + beat; }
+function setSig(v) {
+  if (!SIGS[v] || v === (P().sig || '4/4')) return;
+  commit(() => { P().sig = v; P().bars = Math.max(P().bars, Math.ceil(songEnd() / barLenOf(v)) + 2); if (P().loop.set) { const B = barLenOf(v); P().loop.start = Math.floor(P().loop.start / B) * B; P().loop.end = Math.max(P().loop.start + B, Math.round(P().loop.end / B) * B); } });
+  emit('sig'); toast(`Taktart ${v}: Ein Takt hat jetzt ${SIGS[v].n} ${SIGS[v].d === 8 ? 'Achtel' : 'Schläge'}. Deine Clips bleiben, wo sie sind. Loops in der Bibliothek haben ihre eigene Taktart.`);
+}
 function updateTransport() { const b = $('#playBtn'); if (b) { b.innerHTML = Seq.playing ? IC.stop : IC.play; b.classList.toggle('on', Seq.playing); } }
 function openMainMenu(btn) {
   const r = btn.getBoundingClientRect();
@@ -109,12 +121,17 @@ function openMainMenu(btn) {
     { label: 'Vorlage öffnen …', sub: 'Fertige Songs aus 6 Musikrichtungen.', fn: showTemplates },
     { label: 'Meine Songs …', sub: 'Gespeicherte Projekte öffnen oder löschen.', fn: showProjects },
     '-',
-    { label: 'Song exportieren', sub: 'Als Audiodatei speichern (.webm).', fn: exportSong, locked: has('export') ? null : 'export' },
+    { label: 'Song exportieren …', sub: 'Als WAV, MP3 oder in Echtzeit.', fn: () => exportMenu(r.right - 240, r.bottom + 4), locked: has('export') ? null : 'export' },
+    { label: 'Liedtext und Notizen', sub: 'Unten im Bereich «Liedtext».', fn: () => { S.detailTab = 'text'; S.detailOpen = true; renderDetail(); } },
     { label: 'Speichern', sub: 'Strg + S · ' + (Save.dir ? `in den Ordner «${Save.dirName}»` : 'als Datei'), fn: quickSave },
     { label: Save.dir ? 'Anderen Speicherordner wählen …' : 'Speicherordner wählen …', sub: Save.fsOK ? 'Dann speichert AL-DAW ohne Nachfrage und alle 3 Minuten automatisch.' : 'Geht nur in Chrome oder Edge mit der Datei AL-DAW.html.', fn: chooseDir, disabled: !Save.fsOK },
     { label: 'Zwischenstände …', sub: 'Automatische Sicherungen alle 3 Minuten.', fn: showSnapshots },
-    { label: 'Als Datei herunterladen', sub: 'Mit deinen eigenen Sounds (.aldaw.json).', fn: async () => saveFile(safeName(P().name) + '.aldaw.json', new Blob([await projectFileText()], { type: 'application/json' }), 'application/json'), disabled: !canSaveFiles() },
-    { label: 'Projekt-Datei öffnen …', sub: 'Eine gespeicherte .json-Datei laden.', fn: importProject },
+    { label: 'Als .aldaw-Datei herunterladen', sub: 'Der ganze Song mit deinen eigenen Sounds in einer Datei.', fn: downloadAldaw, disabled: !canSaveFiles() },
+    { label: 'Song öffnen …', sub: 'Eine .aldaw-Datei laden. Du kannst sie auch einfach ins Fenster ziehen.', fn: importProject },
+    '-',
+    { head: 'Einstellungen' },
+    { label: S.midi && S.midi.names.length ? 'MIDI-Keyboard: ' + S.midi.names[0] : 'MIDI-Keyboard verbinden', sub: 'Ein Keyboard mit USB-Kabel anschliessen und darauf spielen.', fn: connectMidi },
+    { label: 'Leistungs-Modus ' + (S.settings.perf ? 'ausschalten' : 'einschalten'), sub: 'Für langsame Computer: weniger Anzeigen, ruhigerer Ton.', fn: togglePerf },
     '-',
     { label: 'Was ist neu?', sub: verLabel() + ' · Änderungen pro Version', fn: showChanges },
     { label: 'Startbildschirm', sub: S.prof ? 'Angemeldet als ' + S.prof.name : '', fn: showStart },
@@ -218,7 +235,7 @@ async function toggleRecord() {
 function quickAdd(item) {
   // Einfügen ohne Ziehen: an der Abspielposition, auf ausgewählter passender Spur oder neuer Spur
   Eng.init();
-  const start = Math.floor(S.pos / 16) * 16;
+  const start = Math.floor(S.pos / BL()) * BL();
   if (item.type === 'kit' || item.type === 'inst') { dropInstrument(item, null); return; }
   const kind = item.type === 'loop' ? item.loop.kind : 'audio';
   const sel = S.selTrack && trackById(S.selTrack);
@@ -288,7 +305,7 @@ function doDrop(x, y, item) {
     const names = { drum: 'Schlagzeug-Spur', inst: 'Instrument-Spur', audio: 'Audio-Spur' };
     toast(`Das passt nicht: Das ist eine ${names[t.track.kind]}. Zieh es auf eine ${names[kind]} oder unter die letzte Spur.`, 'warn'); return;
   }
-  const snapS = Math.max(1, S.grid);
+  const snapS = gridSteps();
   const start = t.onHead ? 0 : Math.floor(t.step / snapS) * snapS;
   commit(() => addClipFrom(item, t.track, start));
 }
@@ -318,10 +335,12 @@ function renderArr() {
     const row = h('div.trow', { 'data-tid': t.id, class: (S.selTrack === t.id ? 'sel ' : '') + (audible ? '' : 'muted') });
     row.append(trackHead(t), trackLane(t, W));
     inner.append(row);
+    if (t.autoOpen && has('arrange')) inner.append(autoRow(t, W));
   });
   // Ablagezone
   const dzText = has('addtrack') ? 'Hierhin ziehen für eine neue Spur' : 'Neue Spuren kommen in Mission 4';
   inner.append(h('div.dropzone', { help: 'dropzone' }, h('div.dzh', null, dzText), h('div.dzl', { style: { width: W + 'px', backgroundImage: gridBg() } })));
+  if (p.tracks.length && has('mixer')) { inner.append(masterRow(p.master, W)); if (p.master.autoOpen) inner.append(autoRow(p.master, W)); }
   if (p.tracks.length) inner.append(h('button.btn.addbars', { help: 'addBars', feat: 'arrange', onclick: () => commit(() => P().bars = Math.min(128, P().bars + 8)) }, '+ 8 Takte'));
   if (!p.tracks.length) inner.append(h('div.emptyhint', { html: has('loops') ? '<b>Dein Song ist noch leer.</b><br>Zieh links aus der Bibliothek eine Loop hierher, zum Beispiel ein Schlagzeug.' : '<b>Dieses Projekt ist leer.</b><br>Öffne im Menü ☰ eine Vorlage.' }));
   inner.append(h('div', { id: 'playhead', style: { left: HDR + curPos() * px() + 'px' } }));
@@ -331,7 +350,7 @@ function renderArr() {
 }
 const rowH = () => parseInt(getComputedStyle(document.documentElement).getPropertyValue('--row')) + 1;
 function gridBg() {
-  const z = S.zoom, beat = z / 4;
+  const z = S.zoom, beat = z / (BL() / BEAT());
   return `repeating-linear-gradient(90deg, var(--grid-bar) 0 1px, transparent 1px ${z * 4}px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px ${z}px)` + (beat >= 14 ? `, repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0 1px, transparent 1px ${beat}px)` : '');
 }
 function trackHead(t) {
@@ -341,7 +360,7 @@ function trackHead(t) {
   const vol = h('input.vol', { type: 'range', min: 0, max: 1, step: 0.01, value: t.vol, 'aria-label': 'Lautstärke ' + t.name, help: 'vol', feat: 'mixer' });
   let before = null;
   vol.addEventListener('pointerdown', () => before = snap());
-  vol.addEventListener('input', e => { t.vol = +e.target.value; Eng.applyMix(P().tracks); });
+  vol.addEventListener('input', e => { t.vol = +e.target.value; Eng.applyMix(P().tracks, P().master); });
   vol.addEventListener('change', () => { if (before) pushUndo(before); before = null; scheduleSave(); emit('vol'); });
   const panK = miniKnob(t);
   const head = h('div.thead', { onpointerdown: e => { if (e.target.closest('button,input')) return; selectTrack(t.id); } },
@@ -350,6 +369,7 @@ function trackHead(t) {
     h('div.tbtns',
       h('button.ms.mute', { help: 'mute', feat: 'mixer', class: t.mute ? 'on' : '', onclick: () => { commit(() => t.mute = !t.mute); emit('mute'); } }, 'M'),
       h('button.ms.solo', { help: 'solo', feat: 'mixer', class: t.solo ? 'on' : '', onclick: () => { commit(() => t.solo = !t.solo); emit('solo'); } }, 'S'),
+      h('button.ms.abtn', { help: 'autoBtn', feat: 'arrange', class: (t.autoOpen ? 'on ' : '') + (Object.keys(t.auto || {}).length ? 'has' : ''), onclick: () => toggleAuto(t) }, 'A'),
       h('button.tdel', { help: 'trackDel', feat: 'addtrack', 'aria-label': 'Spur löschen', onclick: () => deleteTrack(t.id) }, '✕')),
     h('div.t2', vol, panK, h('div.tmeter', { help: 'meter' }, h('i', { 'data-meter': t.id }))));
   return head;
@@ -360,9 +380,9 @@ function miniKnob(t) {
   draw();
   let sy = 0, v0 = 0, before = null;
   k.addEventListener('pointerdown', e => { e.stopPropagation(); sy = e.clientY; v0 = t.pan; before = snap(); k.setPointerCapture(e.pointerId); });
-  k.addEventListener('pointermove', e => { if (!k.hasPointerCapture(e.pointerId)) return; t.pan = Math.max(-1, Math.min(1, v0 - (e.clientY - sy) / 70)); if (Math.abs(t.pan) < 0.06) t.pan = 0; Eng.applyMix(P().tracks); draw(); });
+  k.addEventListener('pointermove', e => { if (!k.hasPointerCapture(e.pointerId)) return; t.pan = Math.max(-1, Math.min(1, v0 - (e.clientY - sy) / 70)); if (Math.abs(t.pan) < 0.06) t.pan = 0; Eng.applyMix(P().tracks, P().master); draw(); });
   k.addEventListener('pointerup', e => { if (before && snap() !== before) { pushUndo(before); scheduleSave(); emit('pan'); } before = null; });
-  k.addEventListener('dblclick', () => { t.pan = 0; Eng.applyMix(P().tracks); draw(); scheduleSave(); });
+  k.addEventListener('dblclick', () => { t.pan = 0; Eng.applyMix(P().tracks, P().master); draw(); scheduleSave(); });
   return k;
 }
 function renameTrack(t, el) {
@@ -393,7 +413,7 @@ function trackLane(t, W) {
     const r = lane.getBoundingClientRect(); const step = (e.clientX - r.left) / px();
     const now = performance.now(), lc = laneClick;
     laneClick = { t: now, id: t.id, x: e.clientX };
-    if (lc && lc.id === t.id && now - lc.t < 400 && Math.abs(lc.x - e.clientX) < 8) { laneClick = null; const g = Math.max(4, S.grid); createEmptyClip(t, Math.floor(step / g) * g); return; }
+    if (lc && lc.id === t.id && now - lc.t < 400 && Math.abs(lc.x - e.clientX) < 8) { laneClick = null; const g = Math.max(BEAT(), gridSteps()); createEmptyClip(t, Math.floor(step / g) * g); return; }
     if (S.selTrack !== t.id || S.selClip) { S.selTrack = t.id; S.selClip = null; renderArr(); renderDetail(); }
   });
   t.clips.forEach(c => lane.append(clipEl(c, t)));
@@ -402,7 +422,8 @@ function trackLane(t, W) {
 function clipEl(c, t) {
   const col = c.color || t.color;
   const el = h('div.clip', { help: 'clip', 'data-cid': c.id, class: S.selClip === c.id ? 'sel' : '', style: { left: c.start * px() + 'px', width: Math.max(4, c.len * px() - 1) + 'px', background: col } },
-    h('div.ct', null, c.name + (t.kind === 'audio' && !Eng.buffers[c.data.sid] && Eng.ctx ? ' (fehlt)' : '')), h('canvas'), h('div.rz'));
+    h('div.ct', null, c.name + (t.kind === 'audio' && !Eng.buffers[c.data.sid] && Eng.ctx ? ' (fehlt)' : '') + (c.data.takes && c.data.takes.length > 1 ? ` · Versuch ${c.data.takes.indexOf(c.data.sid) + 1}/${c.data.takes.length}` : '')), h('canvas'), h('div.rz'),
+    h('div.fi', { help: 'fadeIn', style: { left: (c.fadeIn || 0) * px() + 'px' } }), h('div.fo', { help: 'fadeOut', style: { right: (c.fadeOut || 0) * px() + 'px' } }));
   el.addEventListener('pointerdown', e => clipDown(e, c, t, el));
   el.addEventListener('dblclick', e => { e.stopPropagation(); S.selClip = c.id; S.selTrack = t.id; openEditor(); });
   return el;
@@ -432,15 +453,24 @@ function drawClipCanvases() {
       const nh = Math.max(1.5, (hgt - 4) / span);
       for (let rep = -Math.ceil(off / L); rep * L - off < c.len; rep++) ns.forEach(n => { const s = rep * L + n[0] - off; if (s + n[1] <= 0 || s >= c.len) return; const x = Math.max(0, s) * sp; const wd = Math.min(n[1] - Math.max(0, -s), c.len - Math.max(0, s)) * sp; g.fillRect(x, hgt - 2 - (n[2] - lo + 1) * nh, Math.max(1.5, wd - 1), Math.max(1.5, nh - 0.5)); });
     }
+    drawFades(g, c, w, hgt, sp);
   });
+}
+function drawFades(g, c, w, hgt, sp) {
+  const fi = (c.fadeIn || 0) * sp, fo = (c.fadeOut || 0) * sp, top = 0;
+  g.fillStyle = 'rgba(0,0,0,0.38)'; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.5;
+  if (fi > 0) { g.beginPath(); g.moveTo(0, -top); g.lineTo(fi, -top); g.lineTo(0, hgt); g.closePath(); g.fill(); g.beginPath(); g.moveTo(0, hgt); g.lineTo(fi, -top); g.stroke(); }
+  if (fo > 0) { g.beginPath(); g.moveTo(w, -top); g.lineTo(w - fo, -top); g.lineTo(w, hgt); g.closePath(); g.fill(); g.beginPath(); g.moveTo(w, hgt); g.lineTo(w - fo, -top); g.stroke(); }
 }
 function clipDown(e, c, t, el) {
   if (e.button === 2) return;
   e.stopPropagation();
   if (!has('edit')) { lockedToast('edit'); return; }
+  if (e.target.classList.contains('fi') || e.target.classList.contains('fo')) return fadeDrag(e, c, e.target.classList.contains('fi') ? 'in' : 'out', el);
+  if (S.tool === 'cut') { const r = el.getBoundingClientRect(), g = gridSteps(); let at = Math.round((c.start + (e.clientX - r.left) / px()) / g) * g; if (at <= c.start || at >= c.start + c.len) at = Math.round(c.start + (e.clientX - r.left) / px()); splitClip(c.id, at); return; }
   const rz = e.target.classList.contains('rz');
   const sx = e.clientX, sy = e.clientY, o = { start: c.start, len: c.len }; let moved = false, target = t;
-  const before = snap(); const g = Math.max(1, S.grid);
+  const before = snap(); const g = gridSteps();
   el.setPointerCapture(e.pointerId);
   const mv = ev => {
     const dx = (ev.clientX - sx) / px();
@@ -458,7 +488,8 @@ function clipDown(e, c, t, el) {
     if (!moved) { const was = S.selClip === c.id; S.selClip = c.id; S.selTrack = t.id; S.detailTab = 'clip'; if (has(clipFeat(t))) S.detailOpen = true; if (!was) emit('select'); renderArr(); renderDetail(); return; }
     if (target !== t) { t.clips = t.clips.filter(x => x !== c); target.clips.push(c); }
     resolveOverlap(target, c);
-    P().bars = Math.max(P().bars, Math.ceil((c.start + c.len) / 16) + 2);
+    P().bars = Math.max(P().bars, Math.ceil((c.start + c.len) / BL()) + 2);
+    if (c.fadeIn > c.len) c.fadeIn = c.len; if ((c.fadeIn || 0) + (c.fadeOut || 0) > c.len) c.fadeOut = Math.max(0, c.len - (c.fadeIn || 0));
     pushUndo(before); S.selClip = c.id; S.selTrack = target.id; after();
     emit(rz ? 'resize' : 'move'); if (!rz && !S.selClip) emit('select');
   };
@@ -467,10 +498,10 @@ function clipDown(e, c, t, el) {
 function rulerDown(e) {
   if (!has('transport')) return lockedToast('transport');
   const ruler = e.currentTarget; const r = ruler.getBoundingClientRect();
-  const toStep = x => Math.max(0, Math.min(P().bars * 16, (x - r.left) / px()));
+  const toStep = x => Math.max(0, Math.min(P().bars * BL(), (x - r.left) / px()));
   const s0 = toStep(e.clientX); let dragging = false; const before = snap();
   ruler.setPointerCapture(e.pointerId);
-  const g = Math.max(4, S.grid);
+  const g = Math.max(BEAT(), gridSteps());
   const mv = ev => {
     if (!has('arrange')) return;
     if (!dragging && Math.abs(ev.clientX - e.clientX) < 8) return;
@@ -483,7 +514,7 @@ function rulerDown(e) {
   const up = () => {
     ruler.removeEventListener('pointermove', mv); ruler.removeEventListener('pointerup', up);
     if (dragging) { pushUndo(before); after(); emit('loopRegion'); return; }
-    const st = Math.floor(s0 / 4) * 4; S.pos = st; if (Seq.playing) play(st); else updatePlayhead(true); emit('seek');
+    const st = Math.floor(s0 / BEAT()) * BEAT(); S.pos = st; if (Seq.playing) play(st); else updatePlayhead(true); emit('seek');
   };
   ruler.addEventListener('pointermove', mv); ruler.addEventListener('pointerup', up);
 }
@@ -495,7 +526,7 @@ function sectionEl(s) {
     e.stopPropagation();
     const rz = e.target.classList.contains('rz'); const sx = e.clientX; const o = { start: s.start, len: s.len }; let moved = false; const before = snap();
     el.setPointerCapture(e.pointerId);
-    const mv = ev => { const d = Math.round((ev.clientX - sx) / px() / 16) * 16; if (!moved && Math.abs(ev.clientX - sx) < 5) return; moved = true; if (rz) { s.len = Math.max(16, o.len + d); el.style.width = s.len * px() - 2 + 'px'; } else { s.start = Math.max(0, o.start + d); el.style.left = s.start * px() + 'px'; } };
+    const mv = ev => { const B = BL(), d = Math.round((ev.clientX - sx) / px() / B) * B; if (!moved && Math.abs(ev.clientX - sx) < 5) return; moved = true; if (rz) { s.len = Math.max(B, o.len + d); el.style.width = s.len * px() - 2 + 'px'; } else { s.start = Math.max(0, o.start + d); el.style.left = s.start * px() + 'px'; } };
     const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); if (!moved) { const i = SEC_NAMES.indexOf(s.name); s.name = SEC_NAMES[(i + 1) % SEC_NAMES.length]; } pushUndo(before); after(); emit('section'); };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
   });
@@ -504,11 +535,11 @@ function sectionEl(s) {
 function addSection() {
   if (!has('arrange')) return lockedToast('arrange');
   commit(() => {
-    const secs = P().sections; let start = Math.floor(S.pos / 16) * 16;
+    const secs = P().sections; let start = Math.floor(S.pos / BL()) * BL();
     const last = secs.reduce((m, s) => Math.max(m, s.start + s.len), 0);
     if (secs.some(s => start >= s.start && start < s.start + s.len)) start = last;
     const used = secs.map(s => s.name); const name = SEC_NAMES.find(n => !used.includes(n)) || 'Refrain';
-    secs.push({ id: uid(), start, len: 64, name });
+    secs.push({ id: uid(), start, len: 4 * BL(), name });
   });
   emit('section');
 }
@@ -525,12 +556,15 @@ function updatePlayhead(force) {
   }
   editorPlayhead(pos);
 }
+let frameN = 0;
 function frame() {
-  if (S.detailOpen && S.detailTab === 'dev') { drawVizAll(performance.now()); drawDuckMeters(); }
+  frameN++; loadTick();
+  const lite = S.settings.perf && frameN % 3;
+  if (S.detailOpen && S.detailTab === 'dev' && !lite) { if (!S.settings.perf) drawVizAll(performance.now()); drawDuckMeters(); drawMasterGR(); }
   if (P() && (Seq.playing || S.previewId)) {
     updatePlayhead();
   }
-  if (Eng.ctx) {
+  if (Eng.ctx && !(S.settings.perf && frameN % 2)) {
     const mm = $('#mMeter'); if (mm) mm.style.height = Math.min(100, Eng.masterLevel() * 110) + '%';
     if (P()) $$('[data-meter]').forEach(i => { i.style.height = Math.min(100, Eng.trackLevel(i.dataset.meter) * 120) + '%'; });
   }

@@ -14,14 +14,21 @@ Einschalten: im Repo auf *Settings → Pages*, bei *Source* «Deploy from a bran
 
 ## Funktionen
 
-- Arrangement-Ansicht mit Spuren, Clips, Abschnitten und Schleife
-- Loop-Bibliothek mit 6 Musikrichtungen, alle Loops in A-Moll
-- 15 Instrumente, 4 Schlagzeuge, Drum-Sequencer, Piano-Roll
-- 8 Effekte, davon 3 mit Modulation
-- Eigene Sounds hochladen, Audio-Clips bearbeiten
+- Arrangement-Ansicht mit Spuren, Clips, Abschnitten, Schleife und Master-Spur
+- Clips schneiden (Schere, Strg + E), ein- und ausblenden
+- Automation für Lautstärke, Panorama, Effekt-Regler und Tempo
+- Taktarten 2/4, 3/4, 4/4, 5/4 und 6/8
+- Loop-Bibliothek mit 9 Musikrichtungen (darunter Walzer in 3/4), in 8 Tonarten einfügbar
+- 17 eingebaute Instrumente (darunter FM-Synthesizer und Sampler), 4 Schlagzeuge, Drum-Sequencer, Piano-Roll, Akkord-Tasten
+- 13 Effekte, darunter Auto-Tune, Stimmhöhe, Ducker (Sidechain) und Mastering; fertige Stimm-Effekte
+- Web-Plugins (WAM 2.0) in der Datei AL-DAW.html mit Internet
+- Eigene Sounds hochladen, Aufnahme direkt auf die Spur mit Vorzähler und mehreren Versuchen
+- MIDI-Keyboard mit Anschlagstärke
+- Liedtext-Notizblock
 - Lernpfad mit 11 Missionen; Funktionen werden nach und nach freigeschaltet
 - Hilfe-Modus: Jeder Knopf wird beim Darüberfahren erklärt
-- Export als Audiodatei, Projekte als Datei speichern
+- Leistungs-Modus mit Last-Anzeige für langsamere Geräte
+- Export als WAV oder MP3 (in wenigen Sekunden) oder in Echtzeit; Songs als .aldaw-Datei speichern
 
 ## Benutzen
 
@@ -38,7 +45,10 @@ src/
   engine.js    Audio: Instrumente, Schlagzeuge, Effekte (Web Audio API)
   content.js   Instrumente, Loops, Musikrichtungen, Vorlagen, Effekt-Definitionen
   learn.js     Missionen des Lernpfads und Hilfetexte
-  app.js       Zustand, Speichern, Sequencer, Lernpfad-Logik, Export
+  app.js       Zustand, Sequencer, Tempo-Karte, Lernpfad-Logik, Echtzeit-Export
+  save.js      Dateiformat .aldaw (ZIP), Speichern, Autosave, Öffnen
+  pro.js       Automation, Schneiden/Blenden, Master und Mastering, Akkord-Tasten, Sampler,
+               MIDI, Aufnahme auf die Spur, Leistungs-Modus, Schnell-Export WAV/MP3, Liedtext
   ui.js        Kopfleiste, Bibliothek, Arrangement, Lernpfad-Panel, Hilfe-Modus
   editors.js   Drum-Sequencer, Piano-Roll, Audio-Clip, Effekte
   screens.js   Startbildschirm, Dialoge, Tastatur, Start
@@ -47,6 +57,22 @@ build.sh       baut dist/al-daw.html (für Claude-Artifacts) und dist/AL-DAW.htm
 VERSION        aktuelle Versionsnummer
 CHANGELOG.md   Änderungen pro Version (wird in die App eingebaut: Menü → «Was ist neu»)
 ```
+
+## Dateiformat .aldaw
+
+Ein Song wird als `Songname.aldaw` gespeichert. Die Datei ist ein ZIP-Archiv:
+
+```
+aldaw.json         Steckbrief: Format-Version, App-Version, Name, Tempo, Tonart, Liste der Sounds
+project.json       der Song: Spuren, Clips, Noten, Effekte, Automation, Master, Abschnitte, Liedtext
+sounds/<id>.<ext>  eigene Sounds und Aufnahmen als Originaldateien (wav, mp3, ogg, webm …)
+```
+
+Autosave-Dateien heissen `Songname.autosave.aldaw`. Im Claude-Link wird die Datei als `Songname.aldaw.zip` heruntergeladen (der Browser erlaubt dort keine eigene Endung); sie lässt sich genauso öffnen. Ältere `.aldaw.json`-Dateien werden weiterhin gelesen.
+
+## MP3-Export
+
+Für MP3 lädt AL-DAW beim ersten Export die Bibliothek lamejs 1.2.1 von cdnjs.cloudflare.com. Ohne Internet wird automatisch eine WAV-Datei gespeichert.
 
 ## Bauen
 

@@ -42,7 +42,7 @@ function begin(mode) {
   // Projekt laden
   const lp = S.prof.lastProject && Store.load(S.prof.lastProject);
   if (lp) openProject(lp);
-  else if (mode === 'learn') { /* Mission lädt ihr Projekt */ S.p = S.p || blankProject(); }
+  else if (mode === 'learn') { /* Mission lädt ihr Projekt */ S.p = S.p || migrate(blankProject()); }
   else openProject(buildTemplate('pop', 'Mein Song'));
   if (mode === 'learn') enterMission(S.prof.cur);
   else render();
@@ -78,8 +78,8 @@ function showProjects() {
   const x = modal('Meine Songs', list, [h('button.btn', { onclick: () => { openProject(blankProject()); x.close(); } }, 'Neues Projekt')]);
 }
 function importProject() {
-  const inp = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
-  inp.addEventListener('change', async () => { const f = inp.files[0]; if (!f) return; try { await openProjectFile(await f.text()); } catch (e) { toast('Diese Datei ist kein AL-DAW-Projekt.', 'warn'); } inp.remove(); });
+  const inp = h('input', { type: 'file', accept: '.aldaw,.zip,.json', style: 'display:none' });
+  inp.addEventListener('change', async () => { const f = inp.files[0]; if (!f) return; try { await openProjectFile(f); } catch (e) { toast('Diese Datei ist kein AL-DAW-Projekt.', 'warn'); } inp.remove(); });
   document.body.append(inp); inp.click();
 }
 const TEACHER_CODE = 'aldaw';
@@ -104,6 +104,7 @@ function showTeacher() {
       h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, mis, h('button.btn', { onclick: () => { const p = getP(); if (!p) return; const i = +mis.value; p.cur = i; p.max = Math.max(p.max, i); MISSIONS.slice(0, i).forEach(m => p.done[m.id] = true); put(p); toast(`${p.name} startet bei Mission ${i + 1}.`); if (S.prof && S.prof.name === p.name && S.mode === 'learn' && P()) enterMission(i); } }, 'Zu dieser Mission springen')),
       h('button.btn.danger', { onclick: e => { const p = getP(); if (!p) return; const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich zurücksetzen?'; return; } const np = newProfile(p.name); put(np); toast(`Fortschritt von ${p.name} zurückgesetzt.`); b.dataset.sure = ''; b.textContent = 'Fortschritt zurücksetzen'; } }, 'Fortschritt zurücksetzen'),
       h('div.field', h('label.lbl', null, 'Höchstzahl Spuren (für langsamere Geräte weniger wählen)'), maxT),
+      h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, h('button.btn', { class: S.settings.perf ? 'on' : '', onclick: e => { togglePerf(); e.currentTarget.classList.toggle('on', !!S.settings.perf); } }, 'Leistungs-Modus auf diesem Gerät'), h('span.gdesc', null, 'Weniger Anzeigen, höchstens 24 Töne gleichzeitig, ruhigerer Ton.')),
       h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, logoIn, h('button.btn', { onclick: () => logoIn.click() }, 'Schullogo wählen'), h('button.btn', { onclick: () => { LS.del('aldaw.logo'); if (P()) renderTop(); toast('Logo entfernt.'); } }, 'Logo entfernen')),
       h('div.note', null, 'Alle Daten (Profile, Songs, eigene Sounds) bleiben nur in diesem Browser auf diesem Gerät. Nichts wird ins Internet geschickt.'));
   };
@@ -129,6 +130,7 @@ document.addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); togglePlay(); return; }
   if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
   if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
+  if (mod && k === 'e') { e.preventDefault(); splitAtPlayhead(); return; }
   if (mod && k === 'd') { e.preventDefault(); if (!has('edit')) return lockedToast('edit'); if (S.selClip) duplicateClip(S.selClip); return; }
   if ((k === 'delete' || k === 'backspace') && S.selClip) { e.preventDefault(); if (!has('edit')) return lockedToast('edit'); deleteClip(S.selClip); return; }
   if (k === 'escape') { if (S.help) toggleHelp(); S.selClip = null; renderArr(); renderDetail(); return; }
@@ -150,7 +152,7 @@ document.addEventListener('contextmenu', e => { if (e.target.closest('#arrInner,
 window.addEventListener('beforeunload', () => { if (P()) Store.save(P()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && P()) Store.save(P()); });
 function boot() {
-  measure();
+  measure(); applyPerf();
   requestAnimationFrame(frame);
   showStart();
 }

@@ -16,14 +16,17 @@ function renderDetail() {
   box.append(h('div.dtabs',
     h('button.dtab', { help: 'tabClip', class: S.detailTab === 'clip' ? 'on' : '', onclick: () => { S.detailTab = 'clip'; S.detailOpen = true; renderDetail(); } }, 'Clip'),
     h('button.dtab', { help: 'tabDev', feat: 'fx|instruments|drums', class: S.detailTab === 'dev' ? 'on' : '', onclick: () => { S.detailTab = 'dev'; S.detailOpen = true; renderDetail(); if (t) emit('devices'); } }, 'Spur & Effekte'),
+    h('button.dtab', { help: 'tabText', class: S.detailTab === 'text' ? 'on' : '', onclick: () => { S.detailTab = 'text'; S.detailOpen = true; renderDetail(); } }, 'Liedtext'),
     h('span.dtitle', null, title), h('span.spacer'),
     sel && has('edit') ? h('div', { style: 'display:flex;gap:3px;margin-right:6px' },
       h('button.btn', { help: 'clipDup', style: 'height:26px', onclick: () => duplicateClip(sel.c.id) }, 'Duplizieren'),
+      h('button.btn', { help: 'clipSplit', style: 'height:26px', onclick: splitAtPlayhead }, 'Teilen'),
       h('button.btn', { help: 'clipRename', style: 'height:26px', onclick: () => renameClip(sel) }, 'Umbenennen'),
       h('button.btn.danger', { help: 'clipDel', style: 'height:26px', onclick: () => deleteClip(sel.c.id) }, 'Löschen')) : null,
     h('button.btn.ghost', { help: 'closeDetail', onclick: () => { S.detailOpen = !S.detailOpen; renderDetail(); }, style: 'height:26px' }, S.detailOpen ? 'Einklappen ▾' : 'Ausklappen ▴')));
   const body = h('div.dbody'); box.append(body);
   if (!S.detailOpen) return;
+  if (S.detailTab === 'text') { edPH = null; return lyricsEditor(body); }
   if (S.detailTab === 'dev' && devOK) {
     if (!t) return body.append(h('div.dempty', null, 'Klicke links auf den Kopf einer Spur. Dann siehst du hier ihr Instrument und ihre Effekte.'));
     emitOnce('devices'); return renderDevices(body, t);
@@ -41,7 +44,7 @@ function seg(opts, val, onPick, help) { return h('div.seg', { help }, opts.map((
 function lightCommit(before) { if (before && snap() !== before) pushUndo(before); syncEngine(); scheduleSave(); checkStates(); renderArrSoon(); }
 let arrT = null; function renderArrSoon() { clearTimeout(arrT); arrT = setTimeout(renderArr, 60); }
 function setPatLen(c, bars) {
-  const nl = bars * 16, d = c.data, ol = d.len;
+  const nl = bars * BL(), d = c.data, ol = d.len;
   if (d.rows) { for (const k in d.rows) { const a = d.rows[k]; d.rows[k] = Array.from({ length: nl }, (_, i) => a[i % ol] || 0); } }
   else { const ns = []; d.notes.forEach(n => { for (let r = 0; r * ol < nl; r++) { if (n[0] + r * ol < nl) ns.push([n[0] + r * ol, n[1], n[2], n[3]]); } }); d.notes = nl < ol ? d.notes.filter(n => n[0] < nl) : ns; }
   d.len = nl; if (c.len < nl) c.len = nl;
@@ -50,7 +53,7 @@ function setPatLen(c, bars) {
 /* ---------- Drum-Sequencer ---------- */
 let edPH = null; // aktueller Editor für Abspielkopf
 function drumEditor(body, c, t) {
-  const d = c.data, bars = d.len / 16;
+  const d = c.data, B = BL(), bt = BEAT(), bars = d.len / B;
   const tool = h('div.etool',
     h('div.lbl', null, 'Muster-Länge'), seg([[1, '1 Takt'], [2, '2 Takte'], [4, '4 Takte']], bars, v => { const b = snap(); setPatLen(c, v); lightCommit(b); renderDetail(); emit('patLen'); }, 'patLen'),
     h('div.lbl', null, 'Schlagzeug'), h('select.sel', { help: 'kitSel', onchange: e => { const b = snap(); t.kit = e.target.value; lightCommit(b); emit('kit'); } }, KITS.map(k => h('option', { value: k.id, selected: t.kit === k.id ? 'selected' : null }, k.name))),
@@ -58,14 +61,14 @@ function drumEditor(body, c, t) {
     h('div.lbl', null, 'Aufnehmen'), h('button.btn.recbtn', { help: 'recBtn', class: S.rec ? 'on' : '', onclick: () => recToggle(c), html: IC.rec + (S.rec ? ' Stopp' : ' Aufnahme') }),
     h('div.gdesc', null, 'Klicke auf die Kästchen. Du kannst auch über mehrere Kästchen streichen.'));
   const grid = h('div.dgrid', { help: 'drumGrid' });
-  const nums = h('div.dnums'); for (let i = 0; i < d.len; i++) nums.append(h('span', { class: i % 16 === 0 && i ? 'bar' : '' }, i % 4 === 0 ? (i % 16) / 4 + 1 : '·'));
+  const nums = h('div.dnums'); for (let i = 0; i < d.len; i++) nums.append(h('span', { class: i % B === 0 && i ? 'bar' : '' }, i % bt === 0 ? (i % B) / bt + 1 : '·'));
   grid.append(nums);
   const cells = [];
   LANES.forEach(l => {
     const row = h('div.drow', h('button.dlane', { help: 'laneName', onclick: () => { Eng.init(); syncEngine(); const n = Eng.trackNodes[t.id]; Eng.playDrum(n ? n.input : Eng.previewBus, t.kit, l.id, Eng.now() + 0.01, 0.9, 'preview'); } }, l.name));
     for (let i = 0; i < d.len; i++) {
       const v = d.rows[l.id][i];
-      const b = h('button.dstep', { 'data-l': l.id, 'data-i': i, 'aria-label': `${l.name} Schritt ${i + 1}`, class: (i % 4 === 0 ? 'beat ' : '') + (i % 16 === 0 && i ? 'bar ' : '') + (v > 0 ? 'on ' : '') + (v > 0 && v < 0.6 ? 'soft' : '') });
+      const b = h('button.dstep', { 'data-l': l.id, 'data-i': i, 'aria-label': `${l.name} Schritt ${i + 1}`, class: (i % bt === 0 ? 'beat ' : '') + (i % B === 0 && i ? 'bar ' : '') + (v > 0 ? 'on ' : '') + (v > 0 && v < 0.6 ? 'soft' : '') });
       row.append(b); cells.push(b);
     }
     grid.append(row);
@@ -81,14 +84,17 @@ function drumEditor(body, c, t) {
   edPH = { type: 'drum', c, cells, len: d.len, last: -1 };
 }
 function randomBeat(d) {
-  const r = Math.random, L = d.len;
+  const r = Math.random, L = d.len, B = BL(), bt = BEAT(), nb = B / bt;
+  const snareBeats = nb === 3 ? [1, 2] : nb === 6 ? [3] : nb === 5 ? [1, 3] : nb === 2 ? [1] : [1, 3];
+  const snareSoft = nb === 3;
   for (const k in d.rows) d.rows[k].fill(0);
+  const sn = r() < 0.5 ? 'snare' : 'clap';
   for (let i = 0; i < L; i++) {
-    const p = i % 16;
-    if (p === 0 || (p === 8 && r() < 0.8) || (p % 2 === 0 && r() < 0.15) || (p === 10 && r() < 0.4)) d.rows.kick[i] = 0.85;
-    if (p === 4 || p === 12) d.rows[r() < 0.5 ? 'snare' : 'clap'][i] = 0.85;
-    if (p % 2 === 0 && r() < 0.9) d.rows.hhc[i] = p % 4 === 0 ? 0.85 : 0.5; else if (r() < 0.2) d.rows.hhc[i] = 0.5;
-    if (p === 14 && r() < 0.3) d.rows.hho[i] = 0.7;
+    const p = i % B, k = p / bt, onBeat = p % bt === 0;
+    if (p === 0 || (onBeat && nb >= 4 && k === Math.floor(nb / 2) && !snareBeats.includes(k) && r() < 0.8) || (p % 2 === 0 && !onBeat && r() < 0.15)) d.rows.kick[i] = 0.85;
+    if (onBeat && snareBeats.includes(k)) d.rows[sn][i] = snareSoft ? 0.55 : 0.85;
+    if (p % 2 === 0 && r() < 0.9) d.rows.hhc[i] = onBeat ? 0.85 : 0.5; else if (r() < 0.2) d.rows.hhc[i] = 0.5;
+    if (p === B - 2 && r() < 0.3) d.rows.hho[i] = 0.7;
     if (r() < 0.06) d.rows.perc[i] = 0.7;
   }
   if (r() < 0.4) d.rows.crash[0] = 0.8;
@@ -112,7 +118,7 @@ function recToggle(c) {
   renderDetail();
 }
 function rollEditor(body, c, t) {
-  const d = c.data, bars = d.len / 16;
+  const d = c.data, bars = d.len / BL();
   const tool = h('div.etool',
     seg([['pen', 'Stift'], ['erase', 'Radierer']], S.rollTool, v => { S.rollTool = v; renderDetail(); }, 'toolPen'),
     h('div.lbl', null, 'Raster'), h('div.seg', { help: 'rollGrid', style: 'flex-wrap:wrap' }, GRIDS.map(([v, l]) => h('button', { class: S.rollGrid === v ? 'on' : '', style: 'flex:1 0 30%', onclick: () => { S.rollGrid = v; renderDetail(); } }, l))),
@@ -147,7 +153,7 @@ function rollEditor(body, c, t) {
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
     for (let m = ROLL.hi; m >= ROLL.lo; m--) { const y = yOf(m); g.fillStyle = isBlack(m) ? '#202429' : '#282c31'; if (m % 12 === rootPc) g.fillStyle = '#26302e'; if (S.scaleLock && !inScale(m)) g.fillStyle = '#17191c'; g.fillRect(0, y, W, ROLL.rh); g.fillStyle = m % 12 === 0 ? '#3c424a' : '#1d2024'; g.fillRect(0, y + ROLL.rh - 1, W, 1); }
     for (let x = 0; x <= d.len + 0.001; x += G) { g.fillStyle = '#25292e'; g.fillRect(Math.round(x * sw), 0, 1, H); }
-    for (let s2 = 0; s2 <= d.len; s2 += 4) { g.fillStyle = s2 % 16 === 0 ? '#59616b' : '#3c424a'; g.fillRect(s2 * sw, 0, 1, H); }
+    for (let s2 = 0; s2 <= d.len; s2 += BEAT()) { g.fillStyle = s2 % BL() === 0 ? '#59616b' : '#3c424a'; g.fillRect(s2 * sw, 0, 1, H); }
     d.notes.forEach(n => { const x = n[0] * sw, y = yOf(n[2]), w = Math.max(3, n[1] * sw); const off = Math.abs(n[0] - qz(n[0], G)) > 0.01; g.fillStyle = col; g.fillRect(x + 1, y + 1, w - 2, ROLL.rh - 2); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + w - 4, y + 2, 2, ROLL.rh - 4); g.strokeStyle = off ? '#ff6b5e' : 'rgba(0,0,0,0.6)'; g.lineWidth = off ? 1.5 : 1; g.strokeRect(x + 1.5, y + 1.5, w - 3, ROLL.rh - 3); });
   }
   drawKeys(); draw();
@@ -199,6 +205,7 @@ function audioEditor(body, c, t) {
       h('button.btn', { help: 'audioRev', class: d.reverse ? 'on' : '', onclick: () => { set('reverse', !d.reverse, 'reverse'); renderDetail(); } }, 'Rückwärts'),
       h('button.btn', { help: 'audioLoop', class: d.loop ? 'on' : '', onclick: () => { set('loop', !d.loop); renderDetail(); } }, 'Wiederholen'),
       h('button.btn', { onclick: () => { Eng.init(); syncEngine(); const n = Eng.trackNodes[t.id]; stopPreview(); Eng.playAudio(n ? n.input : Eng.previewBus, audioOpts(t, d), Eng.now() + 0.02, 0, Eng.now() + 0.02 + c.len * spb(), 'preview'); } }, 'Anhören')),
+    takesEl(c, t),
     h('div.gdesc', { style: 'width:100%' }, `Sound: ${soundName(d.sid)}. Tipp: Tonhöhe +12 klingt wie eine Maus, −12 wie ein Riese.`));
   body.append(h('div.aedit', wave, ctrl));
   function drawW() {
@@ -239,7 +246,7 @@ function knob(o) {
 IC.tune = svg('M4 4h2v6.2a3 3 0 0 1 0 5.6V20H4v-4.2a3 3 0 0 1 0-5.6zm7 0h2v2.2a3 3 0 0 1 0 5.6V20h-2v-8.2a3 3 0 0 1 0-5.6zm7 0h2v10.2a3 3 0 0 1 0 5.6V20h-2v-.2a3 3 0 0 1 0-5.6z');
 const tuneIcon = (size = 13) => h('span', { class: 'tuneic', html: IC.tune.replace('<svg', `<svg width="${size}" height="${size}" fill="currentColor"`), 'aria-label': 'einstellbar' });
 function setInst(t, id) {
-  commit(() => { t.inst = id; if (id === 'fm' && !t.synth) t.synth = clone(FM_PRESETS[FM_DEFAULT]); if (id === 'wam' && !t.wam) t.wam = { url: WAM_BASE + WAM_INSTRUMENTS[0].path, name: WAM_INSTRUMENTS[0].name, state: null }; });
+  commit(() => { t.inst = id; if (id === 'fm' && !t.synth) t.synth = clone(FM_PRESETS[FM_DEFAULT]); if (id === 'sampler' && !t.sampler) t.sampler = defaultSampler(); if (id === 'wam' && !t.wam) t.wam = { url: WAM_BASE + WAM_INSTRUMENTS[0].path, name: WAM_INSTRUMENTS[0].name, state: null }; });
   emit('instChange');
 }
 function renderDevices(body, t) {
@@ -257,6 +264,8 @@ function renderDevices(body, t) {
     card.append(db); devs.append(card);
     if (t.inst === 'fm' && has('instruments')) { devs.append(h('span.arrow', null, '→')); devs.append(fmCard(t)); }
     if (t.inst === 'wam' && has('instruments')) { devs.append(h('span.arrow', null, '→')); devs.append(wamInstCard(t)); }
+    if (t.inst === 'sampler' && has('instruments')) { devs.append(h('span.arrow', null, '→')); devs.append(samplerCard(t)); }
+    if (has('instruments')) devs.append(chordCard(t));
   } else if (t.kind === 'drum') {
     const card = h('div.dev.inst', h('div.dh', h('span.ticon', { html: IC.drum }), h('b', null, 'Schlagzeug: ' + KIT[t.kit].name)));
     const db = h('div.db', { style: 'flex-direction:column;gap:6px' });
@@ -264,10 +273,13 @@ function renderDevices(body, t) {
     else db.append(h('div.ddesc', null, KIT[t.kit].desc));
     db.append(h('div.instgrid', { style: 'grid-template-columns:repeat(4,1fr)' }, LANES.map(l => h('button', { onpointerdown: () => { Eng.init(); syncEngine(); Eng.playDrum(Eng.trackNodes[t.id].input, t.kit, l.id, Eng.now() + 0.005, 0.9, 'preview'); } }, l.name))));
     card.append(db); devs.append(card);
+  } else if (t.kind === 'master') {
+    devs.append(masterCard(t));
   } else {
     devs.append(h('div.dev.inst', h('div.dh', h('span.ticon', { html: IC.wave }), h('b', null, 'Audio-Spur')), h('div.db', h('div.ddesc', null, 'Auf dieser Spur liegen Sounds und Aufnahmen. Mit Effekten kannst du sie verändern, zum Beispiel mit Auto-Tune für deine Stimme. Die Tonhöhe eines einzelnen Sounds stellst du im Clip ein.'))));
   }
   // Effekte
+  if (has('fx') && t.kind === 'audio') devs.append(voiceCard(t));
   if (has('fx')) {
     t.fx.forEach((fd, k) => { devs.append(h('span.arrow', null, '→')); devs.append(fxCard(t, fd, k)); });
     if (t.fx.length < 4) { devs.append(h('span.arrow', null, '→')); devs.append(h('button.fxadd', { help: 'fxAdd', onclick: e => fxMenu(e.currentTarget, t) }, '+ Effekt')); }
@@ -353,7 +365,7 @@ function wamInstCard(t) {
 /* ---------- Effekte ---------- */
 function fxMenu(btn, t) {
   const r = btn.getBoundingClientRect(); const items = [];
-  ['Noten', 'Stimme', 'Raum', 'Klangfarbe', 'Lautstärke', 'Bewegung'].forEach(g => {
+  ['Master', 'Noten', 'Stimme', 'Raum', 'Klangfarbe', 'Lautstärke', 'Bewegung'].forEach(g => {
     const list = Object.entries(FX_DEFS).filter(([, d]) => d.group === g && (!d.onlyFor || d.onlyFor.includes(t.kind)) && (!d.notFor || !d.notFor.includes(t.kind)));
     if (!list.length) return;
     items.push({ head: g });
@@ -362,7 +374,7 @@ function fxMenu(btn, t) {
   items.push({ head: 'Web-Plugins (aus dem Internet)' });
   WAM_EFFECTS.forEach(p => items.push({ label: p.name, sub: p.desc, fn: () => { commit(() => t.fx.push(mkFx('wam', { url: WAM_BASE + p.path, name: p.name, state: null }))); emit('fxAdd', 'wam'); emit('wamAdd'); } }));
   items.push({ label: 'Eigene Adresse …', sub: 'Für Profis: ein anderes Web Audio Module laden.', fn: () => askWamUrl(v => { commit(() => t.fx.push(mkFx('wam', { url: v.url, name: v.name, state: null }))); emit('wamAdd'); }) });
-  if (t.kind !== 'audio') items.push('-', { head: 'Auto-Tune gibt es nur auf Audio-Spuren' });
+  if (t.kind !== 'audio' && t.kind !== 'master') items.push('-', { head: 'Auto-Tune und Stimmhöhe gibt es nur auf Audio-Spuren' });
   menu(r.left, Math.max(8, r.top - 460), items);
 }
 const fmtSemi = v => { const s = Math.round(v * 24 - 12); return (s > 0 ? '+' : '') + s; };
@@ -371,6 +383,7 @@ function fxCard(t, fd, k) {
   const locked = def.mod && !has('mod');
   if (fd.type === 'wam') return wamFxCard(t, fd, k);
   if (fd.type === 'duck') return duckCard(t, fd, k);
+  if (fd.type === 'mastering') return masteringCard(t, fd, k);
   const hasViz = fd.type === 'filter' || fd.type === 'eq';
   const card = h('div.dev', { class: (fd.on ? '' : 'off ') + (hasViz ? 'wide' : ''), 'data-ht': def.name, 'data-hd': def.desc },
     h('div.dh', h('button.pow', { help: 'fxOn', class: fd.on ? 'on' : '', 'aria-label': 'Effekt an/aus', onclick: () => { commit(() => fd.on = !fd.on); emit('fxToggle'); } }), h('b', null, def.name), h('button.dx', { help: 'fxDel', 'aria-label': 'Effekt entfernen', onclick: () => commit(() => t.fx.splice(k, 1)) }, '✕')));
@@ -381,10 +394,11 @@ function fxCard(t, fd, k) {
     if (opts) {
       ctrls.append(h('div.pgroup', h('div.kl', null, label), seg(opts.map((o, i) => [i, o]), fd.p[key] | 0, v => { const b = snap(); fd.p[key] = v; lightCommit(b); renderDetail(); emit('fxParam', { k: key, v, type: fd.type }); })));
     } else {
-      ctrls.append(knob({ label, value: fd.p[key], def: dv, steps: steps || null, fmt: fmt === 'semi' ? fmtSemi : null, help: fd.type === 'transpose' ? 'transpose' : fd.type === 'autotune' ? 'autotune' : 'knob', onChange: v => { fd.p[key] = v; Eng.rebuildFx(t, P().bpm); }, onEnd: v => { lightCommit(knobBefore); emit('fxParam', { k: key, v, type: fd.type }); } }));
+      ctrls.append(knob({ label, value: fd.p[key], def: dv, steps: steps || null, fmt: fmt === 'semi' ? fmtSemi : null, help: fd.type === 'transpose' ? 'transpose' : fd.type === 'voicepitch' ? 'voicepitch' : fd.type === 'autotune' ? 'autotune' : 'knob', onChange: v => { fd.p[key] = v; Eng.rebuildFx(t, P().bpm); }, onEnd: v => { lightCommit(knobBefore); emit('fxParam', { k: key, v, type: fd.type }); } }));
     }
   });
   if (fd.type === 'transpose') ctrls.append(h('div.ddesc', { style: 'max-width:150px' }, '−12, −5, +7 und +12 klingen fast immer gut. Andere Werte passen oft nicht mehr zu den Loops.'));
+  if (fd.type === 'voicepitch') { const ready = t.clips.every(c => Eng.buffers[effSid(t, c.data.sid)] || !Eng.buffers[c.data.sid]); ctrls.append(h('div.ddesc', { style: 'max-width:160px' }, t.clips.length ? (ready ? 'Bereit. Die Stimme bleibt gleich schnell.' : 'Rechnet gerade …') : 'Zieh zuerst eine Aufnahme auf diese Spur.')); }
   if (fd.type === 'autotune') { const ready = t.clips.every(c => Eng.buffers[atKey(t, c.data.sid)] || !Eng.buffers[c.data.sid]); ctrls.append(h('div.ddesc', { style: 'max-width:160px' }, t.clips.length ? (ready ? 'Bereit. Spiel den Song ab und hör dir deine Stimme an.' : 'Rechnet gerade …') : 'Zieh zuerst eine Aufnahme von deiner Stimme auf diese Spur.')); }
   if (locked) ctrls.append(h('div.ddesc', null, 'Bewegungs-Effekte sind noch gesperrt.'));
   db.append(ctrls);
@@ -532,11 +546,12 @@ function drawViz(e) {
 /* ---------- Klaviatur ---------- */
 const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, z: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15 };
 const liveV = {};
-function liveOn(t, m, id) {
+function liveOn(t, m, id, vel = 0.85, gm) {
   Eng.init(); syncEngine(); const nd = Eng.trackNodes[t.id]; if (!nd) return;
   if (liveV[id]) liveOff(id);
-  if (t.kind === 'drum') { const lane = LANES[(m % 12) % 8].id; Eng.playDrum(nd.input, t.kit, lane, Eng.now() + 0.003, 0.9, 'preview'); emit('livePlay'); const rc = recTarget(t); if (rc) { rc.c.data.rows[lane][Math.round(rc.local) % rc.L] = 0.85; recDirty(); } return; }
-  liveV[id] = Eng.playNote(nd.input, t.inst, Eng.now() + 0.003, m + trackTranspose(t), null, 0.85, 'preview', instParams(t));
+  if (t.kind === 'drum') { const lane = (gm && GM_DRUMS[m]) || LANES[(m % 12) % 8].id; Eng.playDrum(nd.input, t.kit, lane, Eng.now() + 0.003, Math.min(1, vel + 0.05), 'preview'); emit('livePlay'); const rc = recTarget(t); if (rc) { rc.c.data.rows[lane][Math.round(rc.local) % rc.L] = Math.max(0.3, Math.min(1, vel)); recDirty(); } return; }
+  liveV[id] = Eng.playNote(nd.input, t.inst, Eng.now() + 0.003, m + trackTranspose(t), null, vel, 'preview', instParams(t));
+  if (liveV[id]) liveV[id].vel = vel;
   $$(`.kbd [data-m="${m}"]`).forEach(k => k.classList.add('down'));
   if (liveV[id]) { liveV[id].m = m; const rc = recTarget(t); if (rc) liveV[id].rec = { c: rc.c, start: rc.local, pos0: curPos(), m: m + 0 }; }
   emit('livePlay');
@@ -550,7 +565,7 @@ function recTarget(t) {
 let recT = null;
 function recDirty() { clearTimeout(recT); recT = setTimeout(() => { scheduleSave(); renderArrSoon(); if (edPH && edPH.redraw) edPH.redraw(); if (edPH && edPH.type === 'drum') renderDetail(); }, 120); }
 function liveOff(id) { const v = liveV[id]; if (!v) return;
-  if (v.rec) { const r = v.rec, d = r.c.data, G = S.rollGrid; let st = r.start, len = Math.max(0.25, curPos() - r.pos0); if (S.recQuant) { st = qz(st, G) % d.len; len = Math.max(G, qz(len, G)); } len = Math.min(len, d.len - st); if (len > 0) { if (!v.rec.undone) pushUndo(snap()); d.notes.push([+st.toFixed(4), +len.toFixed(4), v.m, 0.85]); emit('recNote'); recDirty(); } }
+  if (v.rec) { const r = v.rec, d = r.c.data, G = S.rollGrid; let st = r.start, len = Math.max(0.25, curPos() - r.pos0); if (S.recQuant) { st = qz(st, G) % d.len; len = Math.max(G, qz(len, G)); } len = Math.min(len, d.len - st); if (len > 0) { if (!v.rec.undone) pushUndo(snap()); d.notes.push([+st.toFixed(4), +len.toFixed(4), v.m, +(v.vel || 0.85).toFixed(2)]); emit('recNote'); recDirty(); } }
   if (v.release) v.release(); $$(`.kbd [data-m="${v.m}"]`).forEach(k => k.classList.remove('down')); delete liveV[id]; }
 function keyboardEl(t) {
   const base = (S.oct + 1) * 12; const kb = h('div.kbd', { help: 'keyboard' });

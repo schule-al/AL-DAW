@@ -6,6 +6,42 @@ Versionen: `0.x.y-alpha` während der Alpha-Phase, danach `-beta`, später `1.0.
 - Die mittlere Zahl steigt bei neuen Funktionen.
 - Die letzte Zahl steigt bei kleinen Korrekturen.
 
+## [0.8.0-alpha] – 2026-12-10
+
+### Neu
+- Automation: Mit dem Knopf «A» im Spurkopf öffnet sich unter der Spur eine Linie. Damit ändern sich Lautstärke, Panorama oder ein Effekt-Regler im Lauf des Songs von selbst.
+- Master-Spur unter allen Spuren: Gesamtlautstärke, eigene Effekte, Automation für Lautstärke und Tempo.
+- Mastering-Knopf auf der Master-Spur: macht den Song lauter, klarer und gleichmässiger. Voreinstellungen: Natürlich, Laut (Pop), Warm, Hell und klar, Breit.
+- Schneiden und Blenden: Schere oben in der Leiste, «Teilen» beim Clip (Strg + E) und weisse Ecken am Clip zum Ein- und Ausblenden.
+- Taktart: 2/4, 3/4, 4/4, 5/4 und 6/8. Neue Musikrichtung «Walzer» mit Loops in 3/4.
+- Tempowechsel: Auf der Master-Spur kann das Tempo per Automation langsamer oder schneller werden.
+- Akkord-Tasten auf Instrument-Spuren: 7 Akkorde, die immer zur Tonart passen, mit den Spielarten Halten, Anschlag und Arpeggio. Eine Akkordfolge lässt sich als Clip einfügen (5 Begleitmuster).
+- Sampler: ein neues Instrument, das aus einem eigenen Sound ein spielbares Instrument macht.
+- Aufnahme auf die Spur: roter Knopf oben. Mit Vorzähler, mehreren Versuchen an derselben Stelle und automatischem Ausgleich der Verzögerung.
+- MIDI-Keyboard: im Menü verbinden. Die Anschlagstärke wird übernommen, auch bei der Aufnahme.
+- Leistungs-Modus und Last-Anzeige oben rechts: weniger Anzeigen, höchstens 24 Töne gleichzeitig, ruhigerer Ton. Auch bei «Für Lehrpersonen» einstellbar.
+- Schnell-Export als WAV oder MP3: Der Song wird in wenigen Sekunden berechnet, statt einmal ganz abgespielt.
+- Stimm-Effekte für Audio-Spuren: Roboter, Monster, Mausstimme, Radio, Halle, Echo am Berg, Ausserirdisch. Neuer Effekt «Stimmhöhe», der die Stimme höher oder tiefer macht, ohne das Tempo zu ändern.
+- Liedtext-Notizblock unten im Bereich «Liedtext». Der Text wird in der .aldaw-Datei mitgespeichert und kann als Textdatei gespeichert werden.
+- Lernpfad: neue freiwillige Aufgaben in den Missionen 3, 5, 6, 7, 10 und 11.
+
+### Hinweis
+- MP3 braucht beim ersten Export eine Internetverbindung. Ohne Internet wird automatisch eine WAV-Datei gespeichert.
+- Im Claude-Link wird die Audiodatei in eine ZIP-Datei verpackt, weil dort nur bestimmte Dateiendungen erlaubt sind.
+- Web-Plugins werden beim Schnell-Export nicht mitgerechnet. Dafür gibt es weiterhin den Export in Echtzeit.
+- Das Mikrofon funktioniert nur in der Datei AL-DAW.html (Chrome oder Edge), nicht im Claude-Link. Auch das MIDI-Keyboard verbindet man am besten dort.
+
+## [0.7.0-alpha] – 2026-11-28
+
+### Neu
+- Eigenes Dateiformat **.aldaw**: Ein Song ist jetzt eine einzige Datei. Darin stecken die Spuren, Noten, Effekte, Plugin-Einstellungen und die eigenen Sounds als Originaldateien. Technisch ist es ein ZIP-Archiv mit `aldaw.json` (Steckbrief), `project.json` (Song) und dem Ordner `sounds/`.
+- Speichern (Strg + S), Autosave im Ordner und «Als .aldaw-Datei herunterladen» verwenden das neue Format.
+- «Song öffnen …» im Menü liest .aldaw-Dateien. Eine .aldaw-Datei kann man auch einfach ins Fenster ziehen. Audiodateien, die man ins Fenster zieht, landen bei den Sounds.
+
+### Geändert
+- Alte Dateien (`.aldaw.json`) lassen sich weiterhin öffnen.
+- Im Claude-Link erlaubt der Browser keine eigene Dateiendung. Dort heisst die Datei `Songname.aldaw.zip` und lässt sich genauso öffnen.
+
 ## [0.6.0-alpha] – 2026-11-26
 
 ### Neu

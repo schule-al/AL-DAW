@@ -1,6 +1,6 @@
 /* ================= AL-DAW Audio-Engine ================= */
 const Eng = (() => {
-  let ctx = null, master, limiter, masterMeter, exportDest, previewBus, metroGain;
+  let ctx = null, master, limiter, masterMeter, exportDest, previewBus, metroGain, masterBus;
   const trackNodes = {};       // trackId -> nodes
   const voices = new Set();    // laufende Stimmen {gain, srcs, tag}
   const buffers = {};          // soundId -> AudioBuffer
@@ -12,16 +12,9 @@ const Eng = (() => {
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
     const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC({ latencyHint: 'interactive' });
-    master = ctx.createGain(); master.gain.value = 0.85;
-    limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 12;
-    limiter.attack.value = 0.003; limiter.release.value = 0.15;
-    masterMeter = ctx.createAnalyser(); masterMeter.fftSize = 512;
-    master.connect(limiter); limiter.connect(masterMeter); masterMeter.connect(ctx.destination);
+    ctx = new AC({ latencyHint: Eng.perf ? 'playback' : 'interactive' });
+    buildMasterChain(ctx.destination);
     try { exportDest = ctx.createMediaStreamDestination(); limiter.connect(exportDest); } catch (e) { exportDest = null; }
-    previewBus = ctx.createGain(); previewBus.gain.value = 0.8; previewBus.connect(master);
-    metroGain = ctx.createGain(); metroGain.gain.value = 0.5; metroGain.connect(master);
     // Rauschen
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -33,6 +26,17 @@ const Eng = (() => {
     BuiltinSounds.forEach(s => { buffers[s.id] = s.make(ctx); calcPeaks(s.id); });
     return ctx;
   }
+  function buildMasterChain(dest) {
+    master = ctx.createGain(); master.gain.value = 0.85;
+    limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 12;
+    limiter.attack.value = 0.003; limiter.release.value = 0.15;
+    masterMeter = ctx.createAnalyser(); masterMeter.fftSize = 512;
+    master.connect(limiter); limiter.connect(masterMeter); masterMeter.connect(dest);
+    masterBus = ctx.createGain(); masterBus.connect(master); // Summe aller Spuren -> (Master-Spur) -> master
+    previewBus = ctx.createGain(); previewBus.gain.value = 0.8; previewBus.connect(master);
+    metroGain = ctx.createGain(); metroGain.gain.value = 0.5; metroGain.connect(master);
+  }
   function mkWave(h) { const re = new Float32Array(h.length), im = new Float32Array(h.length); for (let i = 1; i < h.length; i++) im[i] = h[i]; return ctx.createPeriodicWave(re, im); }
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   const now = () => ctx ? ctx.currentTime : 0;
@@ -41,6 +45,9 @@ const Eng = (() => {
   function regVoice(gain, srcs, tag, endT) {
     const v = { gain, srcs, tag, endT };
     voices.add(v);
+    if (Eng.voiceLimit && voices.size > Eng.voiceLimit) { // Leistungs-Modus: älteste Stimme leise beenden
+      for (const o of voices) { if (o === v || o.tag === 'metro') continue; try { const t = now(); o.gain.gain.cancelScheduledValues(t); o.gain.gain.setTargetAtTime(0.0001, t, 0.02); o.srcs.forEach(s => { try { s.stop(t + 0.12); } catch (e) {} }); } catch (e) {} voices.delete(o); break; }
+    }
     const last = srcs[srcs.length - 1];
     if (last) last.onended = () => { voices.delete(v); try { gain.disconnect(); } catch (e) {} };
     return v;
@@ -307,6 +314,7 @@ const Eng = (() => {
     return w;
   }
   function wamMidi(trackId, t, midi, dur, vel) {
+    if (saved) return null;
     const w = wamInst[trackId]; if (!w || !w.inst) return null;
     const node = w.inst.audioNode, v = Math.max(1, Math.min(127, Math.round(vel * 110)));
     const on = Math.max(t, now()); midi = Math.max(0, Math.min(127, midi));
@@ -315,6 +323,19 @@ const Eng = (() => {
     if (dur != null) { off(on + dur); return null; }
     return { release: t2 => off(t2 || now()) };
   }
+
+  /* ---------- Sampler: ein Sound wird zum Instrument ---------- */
+  INST.sampler = (dest, t, m, dur, vel, P) => {
+    P = P || {}; const buf = buffers[P.sid];
+    const g = ctx.createGain(); g.connect(dest);
+    if (!buf) { const o = ctx.createOscillator(); o.frequency.value = 0; g.gain.value = 0; o.connect(g); o.start(t); o.stop(t + 0.01); return { gain: g, srcs: [o], rel: 0.01, f: 0 }; }
+    const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = Math.pow(2, (m - (P.root || 60)) / 12);
+    if (P.loop) { s.loop = true; s.loopStart = 0; s.loopEnd = buf.duration; }
+    const a = 0.002 + (P.attack || 0) * 0.8;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.9 * vel, t + a);
+    s.connect(g); s.start(t);
+    return { gain: g, srcs: [s], rel: 0.03 + (P.release == null ? 0.2 : P.release) * 1.5, f: 0 };
+  };
 
   function playNote(dest, inst, t, midi, dur, vel = 1, tag = 'song', params) {
     if (!ctx) return null;
@@ -427,12 +448,20 @@ const Eng = (() => {
     const rate = Math.pow(2, (opts.pitch || 0) / 12); s.playbackRate.value = rate;
     s.loop = !!opts.loop;
     const g = ctx.createGain(); const gv = opts.gain == null ? 1 : opts.gain;
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gv, t + 0.005);
+    // Ein-/Ausblenden: opts.fadeIn/fadeOut in Sekunden, gemessen ab Clip-Anfang (t - offset) bzw. bis Clip-Ende (until)
+    const c0 = t - offset, fi = opts.fadeIn || 0, fo = opts.fadeOut || 0;
+    const startG = fi > 0 && t < c0 + fi ? gv * Math.max(0.0001, (t - c0) / fi) : gv;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.max(0.0001, startG), t + 0.005);
+    if (fi > 0 && t + 0.005 < c0 + fi) g.gain.linearRampToValueAtTime(gv, c0 + fi);
     s.connect(g); g.connect(dest);
-    let off = offset * rate;
+    let off = offset * rate + (opts.trim || 0);
     if (s.loop) off = off % buf.duration; else if (off >= buf.duration) return;
     s.start(Math.max(t, now()), off);
-    if (until != null) { g.gain.setValueAtTime(gv, Math.max(t + 0.006, until - 0.01)); g.gain.linearRampToValueAtTime(0.0001, until); s.stop(until + 0.02); }
+    if (until != null) {
+      if (fo > 0 && until - fo > t + 0.006) { g.gain.setValueAtTime(gv, until - fo); g.gain.linearRampToValueAtTime(0.0001, until); }
+      else { g.gain.setValueAtTime(gv, Math.max(t + 0.006, until - 0.01)); g.gain.linearRampToValueAtTime(0.0001, until); }
+      s.stop(until + 0.02);
+    }
     regVoice(g, [s], tag);
   }
   /* ---------- Auto-Tune (wird einmal vorausberechnet) ---------- */
@@ -462,7 +491,7 @@ const Eng = (() => {
           const f = sr2 / tp, midi = 69 + 12 * Math.log2(f / 440); f0s[fI] = f;
           let best = Math.round(midi);
           if (opt.scale === 0) { let bd = 99; for (let q = Math.floor(midi) - 2; q <= Math.ceil(midi) + 2; q++) { if (!AM.has(((q % 12) + 12) % 12)) continue; const dd = Math.abs(q - midi); if (dd < bd) { bd = dd; best = q; } } }
-          target = Math.pow(2, (best - midi) / 12);
+          target = opt.shift != null ? Math.pow(2, opt.shift / 12) : Math.pow(2, (best - midi) / 12);
         }
       }
       r += (target - r) * (target === 1 ? 0.2 : k);
@@ -503,6 +532,7 @@ const Eng = (() => {
   /* ---------- Effekte ---------- */
   const irCache = {};
   function impulse(sec) {
+    if (Eng.perf) sec = Math.min(sec, 2);
     const k = Math.round(sec * 10) / 10; if (irCache[k]) return irCache[k];
     const sr = ctx.sampleRate, n = Math.floor(sr * k), b = ctx.createBuffer(2, n, sr);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
@@ -551,6 +581,7 @@ class AlDucker extends AudioWorkletProcessor {
 registerProcessor('al-ducker', AlDucker);`;
   let duckModP = null;
   function duckModule() {
+    if (saved) return Promise.resolve(false); // im Schnell-Export immer die Ersatz-Schaltung
     if (duckModP) return duckModP;
     duckModP = (async () => {
       if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined' || Eng.noWorklet) return false;
@@ -695,6 +726,23 @@ registerProcessor('al-ducker', AlDucker);`;
         lp.frequency.value = 1200 + (1 - p.dull) * 12000; wd.setMix(p.mix);
       } };
     },
+    mastering(p) {
+      // Endbearbeitung: Klangfarbe (Kippschalter tief/hoch) -> Kompressor -> Lautheit -> Stereobreite
+      const i = ctx.createGain(), o = ctx.createGain(), lo = ctx.createBiquadFilter(), hi = ctx.createBiquadFilter(), comp = ctx.createDynamicsCompressor(), mk = ctx.createGain();
+      lo.type = 'lowshelf'; lo.frequency.value = 180; hi.type = 'highshelf'; hi.frequency.value = 5000;
+      comp.knee.value = 12; comp.attack.value = 0.012; comp.release.value = 0.22;
+      const sp = ctx.createChannelSplitter(2), mg = ctx.createChannelMerger(2), ll = ctx.createGain(), lr = ctx.createGain(), rl = ctx.createGain(), rr = ctx.createGain();
+      i.connect(lo); lo.connect(hi); hi.connect(comp); comp.connect(mk); mk.connect(sp);
+      sp.connect(ll, 0); sp.connect(rl, 0); sp.connect(lr, 1); sp.connect(rr, 1);
+      ll.connect(mg, 0, 0); lr.connect(mg, 0, 0); rl.connect(mg, 0, 1); rr.connect(mg, 0, 1); mg.connect(o);
+      return { in: i, out: o, comp, set(p) {
+        const tone = (p.tone - 0.5) * 2; lo.gain.value = -tone * 4 + p.amount * 1.5; hi.gain.value = tone * 5 + p.amount * 1.5;
+        comp.threshold.value = -8 - p.amount * 22; comp.ratio.value = 1.5 + p.amount * 3;
+        mk.gain.value = Math.pow(10, (p.amount * 6 + p.loud * 7) / 20);
+        const w = p.width * 2; const a = (1 + w) / 2, b = (1 - w) / 2;
+        ll.gain.value = a; rr.gain.value = a; lr.gain.value = b; rl.gain.value = b;
+      } };
+    },
     eq(p) {
       const i = ctx.createGain(), o = ctx.createGain(), lo = ctx.createBiquadFilter(), mid = ctx.createBiquadFilter(), hi = ctx.createBiquadFilter();
       lo.type = 'lowshelf'; lo.frequency.value = 220; mid.type = 'peaking'; mid.frequency.value = 1200; mid.Q.value = 0.9; hi.type = 'highshelf'; hi.frequency.value = 4500;
@@ -705,6 +753,7 @@ registerProcessor('al-ducker', AlDucker);`;
     transpose() { const g = ctx.createGain(); return { in: g, out: g, set() {} }; },
     wam(p) {
       const i = ctx.createGain(), o = ctx.createGain(); i.connect(o);
+      if (saved) return { in: i, out: o, set() {} }; // Schnell-Export: Web-Plugins werden durchgereicht
       const w = { status: 'lädt', error: '', inst: null, url: p.url, name: p.name };
       const node = { in: i, out: o, wam: w, set() {}, dispose() { if (w.inst) { try { w.inst.audioNode.disconnect(); w.inst.audioNode.destroy && w.inst.audioNode.destroy(); } catch (e) {} } } };
       loadWam(p.url, p.state).then(inst => { w.inst = inst; w.status = 'bereit'; try { i.disconnect(o); } catch (e) {} i.connect(inst.audioNode); inst.audioNode.connect(o); Eng.onWamChange && Eng.onWamChange(); })
@@ -712,7 +761,8 @@ registerProcessor('al-ducker', AlDucker);`;
       return node;
     },
     duck(p) { return duckNode(p); },
-    autotune() { const g = ctx.createGain(); return { in: g, out: g, set() {} }; }
+    autotune() { const g = ctx.createGain(); return { in: g, out: g, set() {} }; },
+    voicepitch() { const g = ctx.createGain(); return { in: g, out: g, set() {} }; }
   };
   function mkViz(i, o, kind) {
     const ai = ctx.createAnalyser(), ao = ctx.createAnalyser();
@@ -728,7 +778,9 @@ registerProcessor('al-ducker', AlDucker);`;
     if (!n) {
       n = { input: ctx.createGain(), vol: ctx.createGain(), mute: ctx.createGain(), pan: ctx.createStereoPanner(), meter: ctx.createAnalyser(), fx: [], sig: null };
       n.meter.fftSize = 256;
-      n.vol.connect(n.mute); n.mute.connect(n.pan); n.pan.connect(n.meter); n.pan.connect(master);
+      n.vol.connect(n.mute); n.mute.connect(n.pan); n.pan.connect(n.meter);
+      if (tr.id === 'master') { try { masterBus.disconnect(master); } catch (e) {} masterBus.connect(n.input); n.pan.connect(master); }
+      else n.pan.connect(masterBus);
       trackNodes[tr.id] = n;
     }
     rebuildFx(tr, bpm);
@@ -756,8 +808,9 @@ registerProcessor('al-ducker', AlDucker);`;
     }
     tr.fx.forEach((fd, k) => n.fx[k].node.set(fd.p, bpm));
   }
-  function applyMix(tracks) {
+  function applyMix(tracks, mt) {
     if (!ctx) return;
+    if (mt && trackNodes.master) { const n = trackNodes.master, tt = ctx.currentTime; n.mute.gain.setTargetAtTime(1, tt, 0.01); n.vol.gain.setTargetAtTime(Math.pow(mt.vol, 1.6) * 1.1, tt, 0.02); n.pan.pan.setTargetAtTime(0, tt, 0.02); }
     const anySolo = tracks.some(t => t.solo);
     tracks.forEach(t => {
       const n = trackNodes[t.id]; if (!n) return;
@@ -769,6 +822,39 @@ registerProcessor('al-ducker', AlDucker);`;
     });
   }
   function removeTrack(id) { const w = wamInst[id]; if (w && w.inst) { try { w.inst.audioNode.disconnect(); w.inst.audioNode.destroy && w.inst.audioNode.destroy(); } catch (e) {} } delete wamInst[id]; const n = trackNodes[id]; if (!n) return; n.fx.forEach(x => x.node.dispose && x.node.dispose()); try { n.pan.disconnect(); n.input.disconnect(); } catch (e) {} n.fx.forEach(x => (x.node.srcs || []).forEach(s => { try { s.stop(); } catch (e) {} })); delete trackNodes[id]; }
+  /* ---------- Automation: Lautstärke und Panorama zu einem Zeitpunkt setzen ---------- */
+  const volGain = v => Math.pow(v, 1.6) * 1.1;
+  function autoSet(trackId, key, v, t) {
+    const n = trackNodes[trackId]; if (!n) return;
+    try {
+      if (key === 'vol') n.vol.gain.linearRampToValueAtTime(volGain(v), t);
+      else if (key === 'pan') n.pan.pan.linearRampToValueAtTime(v * 2 - 1, t);
+    } catch (e) {}
+  }
+  function autoHold(trackId, key, t) { const n = trackNodes[trackId]; if (!n) return; const p = key === 'vol' ? n.vol.gain : key === 'pan' ? n.pan.pan : null; if (p) { try { p.cancelScheduledValues(t); } catch (e) {} } }
+  function setFxParams(trackId, fxId, p, bpm) { const n = trackNodes[trackId]; const x = n && n.fx.find(f => f.id === fxId); if (x) { try { x.node.set(p, bpm); } catch (e) {} } }
+  function compReduction(trackId, fxId) { const n = trackNodes[trackId]; const x = n && n.fx.find(f => f.id === fxId); return x && x.node.comp ? -x.node.comp.reduction : 0; }
+
+  /* ---------- Schnell-Export: dieselbe Engine rechnet in einem OfflineAudioContext ---------- */
+  let saved = null;
+  function beginOffline(seconds, sr) {
+    saved = { ctx, master, limiter, masterMeter, exportDest, previewBus, metroGain, masterBus, waves: Object.assign({}, waves), nodes: Object.assign({}, trackNodes), duckModP, voices: new Set(voices) };
+    Object.keys(trackNodes).forEach(k => delete trackNodes[k]); voices.clear();
+    ctx = new OfflineAudioContext(2, Math.ceil(seconds * sr), sr);
+    buildMasterChain(ctx.destination); exportDest = null; duckModP = null;
+    waves.piano = mkWave([0, 1, 0.55, 0.32, 0.22, 0.12, 0.08, 0.05, 0.03, 0.02]);
+    waves.organ = mkWave([0, 1, 0.8, 0.6, 0.45, 0, 0.3, 0, 0.25]);
+    waves.epiano = mkWave([0, 1, 0.12, 0.04, 0.02]);
+    waves.marimba = mkWave([0, 1, 0, 0, 0.35, 0, 0, 0, 0, 0, 0.1]);
+    return ctx;
+  }
+  function endOffline() {
+    if (!saved) return;
+    Object.keys(trackNodes).forEach(k => delete trackNodes[k]); Object.assign(trackNodes, saved.nodes);
+    voices.clear(); saved.voices.forEach(v => voices.add(v));
+    ({ ctx, master, limiter, masterMeter, exportDest, previewBus, metroGain, masterBus, duckModP } = saved);
+    Object.assign(waves, saved.waves); saved = null;
+  }
   const meterBuf = new Float32Array(256);
   function level(an) { if (!an) return 0; an.getFloatTimeDomainData(meterBuf); let m = 0; for (let i = 0; i < meterBuf.length; i++) { const v = Math.abs(meterBuf[i]); if (v > m) m = v; } return m; }
   function trackLevel(id) { const n = trackNodes[id]; return n ? level(n.meter) : 0; }
@@ -783,7 +869,8 @@ registerProcessor('al-ducker', AlDucker);`;
   return {
     init, get ctx() { return ctx; }, now, mtof, playNote, playDrum, playAudio, stopVoices, ensureTrack, rebuildFx, applyMix, removeTrack,
     trackNodes, buffers, peaks, addBuffer, decode, trackLevel, masterLevel, click, get previewBus() { return previewBus; }, get exportDest() { return exportDest; },
-    INST_NAMES: Object.keys(INST), KITS, autotune, FM_RATIOS, wamInstrument, wamInst, onWamChange: null, routeSidechains, duckLevel, noWorklet: false
+    INST_NAMES: Object.keys(INST), KITS, autotune, FM_RATIOS, wamInstrument, wamInst, onWamChange: null, routeSidechains, duckLevel, noWorklet: false,
+    perf: false, voiceLimit: 0, autoSet, autoHold, compReduction, beginOffline, endOffline, volGain, setFxParams, get offline() { return !!saved; }
   };
 })();
 

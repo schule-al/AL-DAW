@@ -32,6 +32,7 @@ const IC = {
   wave: svg('M2 11h2V8h2v8h2V5h2v14h2V7h2v10h2V9h2v6h2v-4h2v2h-2v4h-2v-6h-2v8h-2V9h-2v8H8v6H6v-6H4v-3H2z'),
   save: svg('M5 3h11l4 4v14H4V3zm2 2v5h9V5zm5 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'),
   zin: svg('M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z'), zout: svg('M4 11h16v2H4z'), rec: svg('M12 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12z'),
+  cut: svg('M6 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm0 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 10a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm0 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8.6 8.1 21 17.6V19h-1.6L7.5 9.7zm3.7 5.2 1.6 1.2-5.3 4-1.1-1.6zM15.3 10.4 19.4 5H21v1.4l-4 3.4z'),
   check: svg('M9.5 16.2 4.8 11.5l-1.4 1.4 6.1 6.1L21 7.5l-1.4-1.4z'), lock: svg('M7 10V7a5 5 0 0 1 10 0v3h1v11H6V10zm2 0h6V7a3 3 0 0 0-6 0z')
 };
 
@@ -64,12 +65,17 @@ const Store = {
 /* ---------- Zustand ---------- */
 const S = {
   p: null, prof: null, mode: 'learn', settings: LS.get('aldaw.settings', { maxTracks: 8 }),
-  pos: 0, zoom: 72, grid: 16, metro: false, selClip: null, selTrack: null, detailTab: 'clip', detailOpen: false,
+  pos: 0, zoom: 72, grid: 'bar', tool: 'pointer', metro: false, perf: false, midi: null, selClip: null, selTrack: null, detailTab: 'clip', detailOpen: false,
   browserTab: 'loops', genre: 'pop', loopKey: null, rollGrid: 1, rec: false, recQuant: true, qStrength: 1, cat: 'all', undo: [], redo: [], help: false, missionOpen: true, missionView: 'cur',
   sounds: [], previewId: null, rollTool: 'pen', noteLen: 2, scaleLock: false, oct: 4, exporting: false, hintOpen: {}
 };
 const P = () => S.p;
-const trackById = id => P().tracks.find(t => t.id === id);
+const trackById = id => id === 'master' ? P().master : P().tracks.find(t => t.id === id);
+/* Taktart: Länge eines Takts und eines Schlags in Sechzehntel-Schritten */
+const BL = () => barLenOf(P() && P().sig);
+const BEAT = () => beatLenOf(P() && P().sig);
+const gridSteps = () => ({ bar: BL(), half: BL() / 2, beat: BEAT(), '16': 1 })[S.grid] || BL();
+const newMaster = () => ({ id: 'master', name: 'Master', kind: 'master', vol: 0.85, pan: 0, mute: false, solo: false, fx: [], clips: [], auto: {} });
 function clipById(id) { for (const t of P().tracks) { const c = t.clips.find(c => c.id === id); if (c) return { c, t }; } return null; }
 
 /* ---------- Profile ---------- */
@@ -105,15 +111,16 @@ function setSaved() { const el = $('#savedInfo'); if (el) el.textContent = 'Gesp
 /* ---------- Engine-Verbindung ---------- */
 function syncEngine() {
   if (!Eng.ctx || !P()) return;
-  const ids = new Set(P().tracks.map(t => t.id));
+  const ids = new Set(P().tracks.map(t => t.id)); ids.add('master');
   Object.keys(Eng.trackNodes).forEach(id => { if (!ids.has(id)) Eng.removeTrack(id); });
+  Eng.ensureTrack(P().master, P().bpm);
   P().tracks.forEach(t => { Eng.ensureTrack(t, P().bpm); if (t.kind === 'inst' && t.inst === 'wam') Eng.wamInstrument(t, wamChanged); });
   Eng.routeSidechains(P().tracks);
-  Eng.applyMix(P().tracks);
+  Eng.applyMix(P().tracks, P().master);
   queueAutotune();
 }
 /* Web-Plugins */
-const instParams = t => t.inst === 'wam' ? { wamTrack: t.id } : t.synth;
+const instParams = t => t.inst === 'wam' ? { wamTrack: t.id } : t.inst === 'sampler' ? t.sampler : t.synth;
 let wamT = null;
 function wamChanged() { clearTimeout(wamT); wamT = setTimeout(() => { if (S.detailOpen && S.detailTab === 'dev') renderDetail(); }, 50); }
 Eng.onWamChange = wamChanged;
@@ -127,29 +134,48 @@ async function collectWamStates() {
 }
 /* Transposer und Auto-Tune */
 function trackTranspose(t) { return t.fx.reduce((s, f) => s + (f.on && f.type === 'transpose' ? Math.round(f.p.semi * 24 - 12) : 0), 0); }
-function atKey(t, sid) { const f = t.fx.find(x => x.on && x.type === 'autotune'); if (!f) return null; return `${sid}|at|${f.p.scale | 0}|${Math.round(f.p.speed * 10)}`; }
-function effSid(t, sid) { const k = atKey(t, sid); return k && Eng.buffers[k] ? k : sid; }
+// Auto-Tune und Stimmhöhe werden vorausberechnet, in der Reihenfolge der Effektkette.
+function voiceStages(t, sid) {
+  const st = []; let cur = sid;
+  t.fx.forEach(f => {
+    if (!f.on) return;
+    if (f.type === 'autotune') { const k = `${cur}|at|${f.p.scale | 0}|${Math.round(f.p.speed * 10)}`; st.push({ from: cur, key: k, opt: { speed: f.p.speed, scale: f.p.scale | 0 } }); cur = k; }
+    if (f.type === 'voicepitch') { const sh = Math.round(f.p.semi * 24 - 12); if (!sh) return; const k = `${cur}|ps|${sh}`; st.push({ from: cur, key: k, opt: { speed: 1, scale: 1, shift: sh } }); cur = k; }
+  });
+  return st;
+}
+function atKey(t, sid) { const st = voiceStages(t, sid); return st.length ? st[st.length - 1].key : null; }
+function effSid(t, sid) { let best = sid; for (const s of voiceStages(t, sid)) { if (Eng.buffers[s.key]) best = s.key; else break; } return best; }
 let atBusy = false;
 function queueAutotune() {
   if (atBusy || !Eng.ctx || !P()) return;
   for (const t of P().tracks) {
     if (t.kind !== 'audio') continue;
-    const f = t.fx.find(x => x.on && x.type === 'autotune'); if (!f) continue;
     for (const c of t.clips) {
-      const k = atKey(t, c.data.sid); if (Eng.buffers[k] || !Eng.buffers[c.data.sid]) continue;
-      atBusy = true; toast('Auto-Tune rechnet … einen Moment.');
-      setTimeout(() => { try { Eng.autotune(c.data.sid, k, { speed: f.p.speed, scale: f.p.scale | 0 }); } catch (e) { console.warn(e); } atBusy = false; toast('Auto-Tune ist bereit.'); queueAutotune(); }, 60);
-      return;
+      if (!Eng.buffers[c.data.sid]) continue;
+      const stage = voiceStages(t, c.data.sid).find(s => !Eng.buffers[s.key]); if (!stage || !Eng.buffers[stage.from]) continue;
+      atBusy = true; toast('Die Stimme wird berechnet … einen Moment.');
+      setTimeout(() => { try { Eng.autotune(stage.from, stage.key, stage.opt); } catch (e) { console.warn(e); } atBusy = false; if (!queueAutotune()) toast('Stimm-Effekt ist bereit.'); }, 60);
+      return true;
     }
   }
 }
-function audioOpts(t, d) { return Object.assign({}, d, { sid: effSid(t, d.sid), pitch: (d.pitch || 0) + trackTranspose(t) }); }
+function audioOpts(t, d, c) { const o = Object.assign({}, d, { sid: effSid(t, d.sid), pitch: (d.pitch || 0) + trackTranspose(t) }); if (c) { o.fadeIn = (c.fadeIn || 0) * spb(); o.fadeOut = (c.fadeOut || 0) * spb(); } return o; }
 
 /* ---------- Sequencer ---------- */
 const Seq = { playing: false, nextStep: 0, nextTime: 0, timer: null, startStep: 0, marks: [], resume: true, endTimer: null, onEnd: null };
 const spb = () => 60 / P().bpm / 4;
+// Tempo-Linie auf der Master-Spur (Werte 0..1 -> 50..200 BPM)
+const tempoOfV = v => Math.round(50 + v * 150);
+function bpmAt(s) { const pts = P().master && P().master.auto && P().master.auto.tempo; if (!pts || !pts.length) return P().bpm; return tempoOfV(autoValue(pts, s)); }
+const spbAt = s => 60 / bpmAt(s) / 4;
+function autoValue(pts, s) {
+  if (s <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (s <= pts[i][0]) { const [a, va] = pts[i - 1], [b, vb] = pts[i]; return b === a ? vb : va + (vb - va) * (s - a) / (b - a); }
+  return pts[pts.length - 1][1];
+}
 function songEnd() { return Math.max(0, ...P().tracks.flatMap(t => t.clips.map(c => c.start + c.len))); }
-function loopRange() { const L = P().loop; if (L.set) return [L.start, L.end]; return [0, Math.max(16, Math.ceil((songEnd() || P().bars * 16) / 16) * 16)]; }
+function loopRange() { const L = P().loop, b = BL(); if (L.set) return [L.start, L.end]; return [0, Math.max(b, Math.ceil((songEnd() || P().bars * b) / b) * b)]; }
 const loopOn = () => P().loop.on && !S.exporting && loopRange()[1] > loopRange()[0];
 function play(from) {
   if (!has('transport')) return lockedToast('transport');
@@ -165,15 +191,17 @@ function play(from) {
 }
 function stopPlayback(silent) {
   clearInterval(Seq.timer); clearTimeout(Seq.endTimer); Seq.playing = false;
-  Eng.stopVoices('song'); Eng.stopVoices('metro');
-  S.pos = Seq.startStep; updateTransport(); updatePlayhead(true);
+  Eng.stopVoices('song'); Eng.stopVoices('metro'); autoStop();
+  if (MicRec.state && MicRec.state.rec.state === 'recording') MicRec.state.rec.stop();
+  S.pos = Seq.startStep; syncEngine(); updateTransport(); updatePlayhead(true);
   if (!silent) emit('stop');
   const cb = Seq.onEnd; Seq.onEnd = null; if (cb) cb(false);
 }
 function togglePlay() { if (Seq.playing) stopPlayback(); else play(); }
 function tick() {
   const ctx = Eng.ctx; if (!ctx || !Seq.playing) return;
-  const end = loopOn() ? Infinity : (songEnd() || P().bars * 16);
+  const end = loopOn() ? Infinity : (songEnd() || P().bars * BL());
+  if (Seq.nextTime < ctx.currentTime - 0.005) Load.late++;
   while (!Seq.ending && Seq.nextTime < ctx.currentTime + 0.12) {
     const s = Seq.nextStep;
     if (s >= end) {
@@ -184,35 +212,39 @@ function tick() {
     }
     scheduleStep(s, Seq.nextTime, Seq.resume); Seq.resume = false;
     Seq.marks.push([Seq.nextTime, s]); if (Seq.marks.length > 200) Seq.marks.splice(0, 100);
-    Seq.nextTime += spb();
+    Seq.nextTime += spbAt(s);
     let ns = s + 1;
-    if (loopOn()) { const [ls, le] = loopRange(); if (ns === le || ns >= Math.max(le, songEnd() || P().bars * 16)) { ns = ls; Seq.resume = true; } }
+    if (loopOn()) { const [ls, le] = loopRange(); if (ns === le || ns >= Math.max(le, songEnd() || P().bars * BL())) { ns = ls; Seq.resume = true; } }
     Seq.nextStep = ns;
   }
 }
+// Faktor für Ein-/Ausblenden eines Clips an Schritt-Position s
+function fadeAt(c, s) { let f = 1; if (c.fadeIn > 0) f = Math.min(f, (s - c.start) / c.fadeIn); if (c.fadeOut > 0) f = Math.min(f, (c.start + c.len - s) / c.fadeOut); return Math.max(0, Math.min(1, f)); }
 function scheduleStep(s, t, resume) {
-  const d = spb();
-  if (S.metro && s % 4 === 0) Eng.click(t, s % 16 === 0);
+  const d = spbAt(s), b = BL(), bt = BEAT();
+  if (S.metro && s % bt === 0) Eng.click(t, s % b === 0);
+  scheduleAutomation(s, t, d);
   for (const tr of P().tracks) {
     const node = Eng.trackNodes[tr.id]; if (!node) continue;
     for (const c of tr.clips) {
       if (s < c.start || s >= c.start + c.len) continue;
       const rel = s - c.start, off = c.off || 0;
       if (tr.kind === 'audio') {
-        if (rel === 0 || resume) Eng.playAudio(node.input, audioOpts(tr, c.data), t, (rel + off) * d, t + (c.len - rel) * d);
+        if (rel === 0 || resume) Eng.playAudio(node.input, audioOpts(tr, c.data, c), t, (rel + off) * d, t + (c.len - rel) * d);
         continue;
       }
-      const L = c.data.len || 16, local = (rel + off) % L;
+      const L = c.data.len || b, local = (rel + off) % L;
+      const fv = (c.fadeIn || c.fadeOut) ? fadeAt(c, s) : 1; if (fv <= 0.01) continue;
       if (tr.kind === 'drum') {
         const rows = c.data.rows;
-        for (const lane in rows) { const v = rows[lane][local]; if (v > 0) Eng.playDrum(node.input, tr.kit, lane, t, v); }
+        for (const lane in rows) { const v = rows[lane][local]; if (v > 0) Eng.playDrum(node.input, tr.kit, lane, t, v * fv); }
       } else {
         const tp = trackTranspose(tr);
         for (const n of c.data.notes) {
           if (Math.floor(n[0]) !== local) continue;
           const fr = n[0] - local;
           const dur = Math.max(0.25, Math.min(n[1], c.len - rel - fr, L - n[0]));
-          Eng.playNote(node.input, tr.inst, t + fr * d, n[2] + tp, dur * d * 0.97, n[3] || 0.85, 'song', instParams(tr));
+          Eng.playNote(node.input, tr.inst, t + fr * d, n[2] + tp, dur * d * 0.97, (n[3] || 0.85) * fv, 'song', instParams(tr));
         }
       }
     }
@@ -223,7 +255,7 @@ function curPos() {
   const now = Eng.ctx.currentTime; let m = null;
   for (let i = Seq.marks.length - 1; i >= 0; i--) if (Seq.marks[i][0] <= now) { m = Seq.marks[i]; break; }
   if (!m) return Seq.startStep;
-  return m[1] + Math.min(1, (now - m[0]) / spb());
+  return m[1] + Math.min(1, (now - m[0]) / spbAt(m[1]));
 }
 
 /* ---------- Vorhören ---------- */
@@ -326,7 +358,9 @@ function openProject(p) {
 }
 function migrate(p) {
   p.tracks = p.tracks || []; p.sections = p.sections || []; p.loop = p.loop || { on: false, start: 0, end: 64 }; p.bars = p.bars || 32; p.key = p.key || 'am';
-  p.tracks.forEach(t => { t.fx = t.fx || []; t.clips = t.clips || []; if (t.pan == null) t.pan = 0; if (t.vol == null) t.vol = 0.78; });
+  p.sig = SIGS[p.sig] ? p.sig : '4/4'; p.notes = p.notes || '';
+  p.master = p.master || newMaster(); p.master.auto = p.master.auto || {}; p.master.fx = p.master.fx || [];
+  p.tracks.forEach(t => { t.fx = t.fx || []; t.clips = t.clips || []; t.auto = t.auto || {}; if (t.pan == null) t.pan = 0; if (t.vol == null) t.vol = 0.78; });
   return p;
 }
 
@@ -335,8 +369,9 @@ function canAddTrack() { if (P().tracks.length >= S.settings.maxTracks) { toast(
 function newTrack(kind, opt = {}) {
   const n = P().tracks.length;
   const names = { drum: 'Schlagzeug', inst: (INST[opt.inst] || {}).name || 'Instrument', audio: 'Audio' };
-  const t = { id: uid(), name: opt.name || names[kind], kind, inst: opt.inst || 'piano', kit: opt.kit || 'akustik', color: opt.color || CLIP_COLORS[(n * 5 + 2) % CLIP_COLORS.length], vol: 0.78, pan: 0, mute: false, solo: false, fx: [], clips: [] };
+  const t = { id: uid(), name: opt.name || names[kind], kind, inst: opt.inst || 'piano', kit: opt.kit || 'akustik', color: opt.color || CLIP_COLORS[(n * 5 + 2) % CLIP_COLORS.length], vol: 0.78, pan: 0, mute: false, solo: false, fx: [], clips: [], auto: {} };
   if (kind === 'inst' && t.inst === 'fm') t.synth = clone(FM_PRESETS[FM_DEFAULT]);
+  if (kind === 'inst' && t.inst === 'sampler') t.sampler = defaultSampler();
   if (kind === 'inst' && t.inst === 'wam') t.wam = { url: WAM_BASE + WAM_INSTRUMENTS[0].path, name: WAM_INSTRUMENTS[0].name, state: null };
   if (opt.index != null) P().tracks.splice(opt.index, 0, t); else P().tracks.push(t);
   return t;
@@ -358,7 +393,7 @@ const compatible = (kind, t) => t && t.kind === kind;
 function addClipFrom(item, track, start) {
   // item: {type:'loop'|'sound', ...}
   let kind, len, data, name, src;
-  if (item.type === 'loop') { const l = item.loop; const kid = S.loopKey || P().key; kind = l.kind; len = l.bars * 16; data = loopData(l, kid); name = l.kind === 'inst' ? `${l.name} (${KEY[kid].name})` : l.name; src = l.id; }
+  if (item.type === 'loop') { const l = item.loop; const kid = S.loopKey || P().key; kind = l.kind; len = l.data.len; data = loopData(l, kid); if (l.sig !== P().sig) toast(`Achtung: Dieser Loop ist im ${l.sig}-Takt, dein Song im ${P().sig}-Takt.`, 'warn'); name = l.kind === 'inst' ? `${l.name} (${KEY[kid].name})` : l.name; src = l.id; }
   else { kind = 'audio'; const b = Eng.buffers[item.id]; const steps = b ? Math.ceil(b.duration / spb()) : 16; len = Math.max(4, Math.ceil(steps / 4) * 4); data = { sid: item.id, gain: 1, pitch: 0, reverse: false, loop: false }; name = item.name; src = item.id; }
   let created = false;
   if (!track) {
@@ -371,7 +406,7 @@ function addClipFrom(item, track, start) {
   if (!compatible(kind, track)) return null;
   const c = { id: uid(), start: Math.max(0, start), len, name, color: null, src, data, off: 0 };
   track.clips.push(c); resolveOverlap(track, c);
-  P().bars = Math.max(P().bars, Math.ceil((c.start + c.len) / 16) + 4);
+  P().bars = Math.max(P().bars, Math.ceil((c.start + c.len) / BL()) + 4);
   S.selClip = c.id; S.selTrack = track.id;
   if (item.type === 'loop' && created) emit('trackAdd');
   if (item.type === 'loop') emit('loopAdd'); else emit('audioAdd');
@@ -379,7 +414,7 @@ function addClipFrom(item, track, start) {
 }
 function duplicateClip(id) {
   const f = clipById(id); if (!f) return;
-  commit(() => { const c = clone(f.c); c.id = uid(); c.start = f.c.start + f.c.len; f.t.clips.push(c); resolveOverlap(f.t, c); S.selClip = c.id; P().bars = Math.max(P().bars, Math.ceil((c.start + c.len) / 16) + 4); });
+  commit(() => { const c = clone(f.c); c.id = uid(); c.start = f.c.start + f.c.len; f.t.clips.push(c); resolveOverlap(f.t, c); S.selClip = c.id; P().bars = Math.max(P().bars, Math.ceil((c.start + c.len) / BL()) + 4); });
   emit('duplicate');
 }
 function deleteClip(id) { const f = clipById(id); if (!f) return; commit(() => { f.t.clips = f.t.clips.filter(c => c.id !== id); S.selClip = null; }); emit('delete'); }
@@ -390,8 +425,8 @@ function createEmptyClip(t, start) {
   const need = kind === 'drum' ? 'drums' : 'instruments';
   if (!has(need)) return lockedToast(need);
   commit(() => {
-    const data = kind === 'drum' ? drum({}, 1) : { len: 16, notes: [] };
-    const c = { id: uid(), start, len: 16, name: kind === 'drum' ? 'Mein Beat' : 'Meine Melodie', color: null, data, off: 0 };
+    const data = kind === 'drum' ? drum({}, 1, BL()) : { len: BL(), notes: [] };
+    const c = { id: uid(), start, len: BL(), name: kind === 'drum' ? 'Mein Beat' : 'Meine Melodie', color: null, data, off: 0 };
     t.clips.push(c); resolveOverlap(t, c); S.selClip = c.id; S.selTrack = t.id; S.detailTab = 'clip'; S.detailOpen = true;
   });
   emit('clipCreate', kind);

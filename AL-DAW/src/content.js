@@ -16,7 +16,8 @@ const INSTRUMENTS = [
   { id: 'bells', name: 'Glocken', group: 'Schlagwerk', desc: 'Helle, glitzernde Glockentöne.', oct: 5 },
   { id: 'marimba', name: 'Marimba', group: 'Schlagwerk', desc: 'Ein Holz-Xylofon mit warmem Klang.', oct: 4 },
   { id: 'wam', name: 'Web-Plugin', group: 'Web-Plugins', desc: 'Ein fremdes Instrument aus dem Internet (Web Audio Module). Braucht Internet und läuft in der Datei AL-DAW.html.', oct: 4, editable: true, plugin: true },
-  { id: 'flute', name: 'Flöte', group: 'Blasinstrumente', desc: 'Eine Querflöte mit leichtem Luftgeräusch.', oct: 5 }
+  { id: 'flute', name: 'Flöte', group: 'Blasinstrumente', desc: 'Eine Querflöte mit leichtem Luftgeräusch.', oct: 5 },
+  { id: 'sampler', name: 'Sampler', group: 'Eigene Klänge', desc: 'Macht aus einem Sound ein Instrument: Jede Taste spielt deinen Sound höher oder tiefer. Probiere es mit deiner Stimme!', oct: 4, editable: true }
 ];
 const INST = Object.fromEntries(INSTRUMENTS.map(i => [i.id, i]));
 /* FM-Synthesizer: Regler und Voreinstellungen (Werte 0..1) */
@@ -87,22 +88,22 @@ function hits(rhythm) { // -> [{s, d, v}]
   const out = []; for (let i = 0; i < rhythm.length; i++) { const c = rhythm[i]; if (c === '-' || c === '.') continue; let d = 1; while (rhythm[i + d] === '-') d++; out.push({ s: i, d, c, v: c === 'o' ? 0.6 : c === 'X' || c === 'R' ? 1 : 0.85 }); } return out;
 }
 function chordLoop(prog, rhythm, shift = 0) {
-  const notes = []; prog.forEach((c, b) => hits(rhythm).forEach(h => CH[c].forEach(p => notes.push([b * 16 + h.s, h.d, p + shift, h.v])))); return { len: prog.length * 16, notes };
+  const B = rhythm.length, notes = []; prog.forEach((c, b) => hits(rhythm).forEach(h => CH[c].forEach(p => notes.push([b * B + h.s, h.d, p + shift, h.v])))); return { len: prog.length * B, notes };
 }
 function bassLoop(prog, rhythm, shift = 0) {
   const off = { r: 0, R: 0, o: 12, f: 7, l: -5, t: 3 };
-  const notes = []; prog.forEach((c, b) => hits(rhythm).forEach(h => notes.push([b * 16 + h.s, h.d, rootOf(c) + shift + (off[h.c] || 0), h.v]))); return { len: prog.length * 16, notes };
+  const B = rhythm.length, notes = []; prog.forEach((c, b) => hits(rhythm).forEach(h => notes.push([b * B + h.s, h.d, rootOf(c) + shift + (off[h.c] || 0), h.v]))); return { len: prog.length * B, notes };
 }
 function arpLoop(prog, rhythm, order, shift = 12) {
-  const notes = []; prog.forEach((c, b) => { let k = 0; hits(rhythm).forEach(h => { const idx = +order[k % order.length]; const ch = CH[c]; const p = ch[idx % ch.length] + Math.floor(idx / ch.length) * 12; notes.push([b * 16 + h.s, h.d, p + shift, h.v]); k++; }); }); return { len: prog.length * 16, notes };
+  const B = rhythm.length, notes = []; prog.forEach((c, b) => { let k = 0; hits(rhythm).forEach(h => { const idx = +order[k % order.length]; const ch = CH[c]; const p = ch[idx % ch.length] + Math.floor(idx / ch.length) * 12; notes.push([b * B + h.s, h.d, p + shift, h.v]); k++; }); }); return { len: prog.length * B, notes };
 }
 const NN = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 function nm(s) { const m = s.match(/^([A-G])(#|b)?(-?\d)$/); return 12 * (+m[3] + 1) + NN[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); }
-function mel(str, shift = 0) {
-  const notes = []; let s = 0; str.trim().split(/\s+/).forEach(tok => { const [n, l] = tok.split(':'); const d = +l; if (n !== '-') notes.push([s, d, nm(n) + shift, 0.85]); s += d; }); return { len: Math.ceil(s / 16) * 16, notes };
+function mel(str, shift = 0, B = 16) {
+  const notes = []; let s = 0; str.trim().split(/\s+/).forEach(tok => { const [n, l] = tok.split(':'); const d = +l; if (n !== '-') notes.push([s, d, nm(n) + shift, 0.85]); s += d; }); return { len: Math.ceil(s / B) * B, notes };
 }
-function drum(lanes, bars = 1) {
-  const len = bars * 16, rows = {};
+function drum(lanes, bars = 1, B = 16) {
+  const len = bars * B, rows = {};
   LANES.forEach(l => { const str = lanes[l.id] || ''; const a = new Array(len).fill(0); if (str) for (let i = 0; i < len; i++) { const c = str[i % str.length]; a[i] = c === 'X' ? 1 : c === 'x' ? 0.85 : c === 'o' ? 0.5 : 0; } rows[l.id] = a; });
   return { len, rows };
 }
@@ -116,9 +117,14 @@ const GENRES = [
   { id: 'lofi', name: 'Lo-Fi', bpm: 80, kit: 'lofi', prog: ['Dm7', 'G7', 'Cmaj7', 'Am7'], desc: 'Ruhig und gemütlich, gut zum Lernen.' },
   { id: 'reggaeton', name: 'Reggaeton', bpm: 95, kit: 'e808', prog: ['Am', 'F', 'G', 'Em'], desc: 'Der typische «Dembow»-Rhythmus aus Lateinamerika.' },
   { id: 'funk', name: 'Funk', bpm: 104, kit: 'akustik', prog: ['Am7', 'Am7', 'Dm7', 'Em7'], desc: 'Tanzbar und federnd, mit knackiger Gitarre und hüpfendem Bass.' },
-  { id: 'trap', name: 'Trap', bpm: 140, kit: 'e808', prog: ['Am', 'Am', 'F', 'G'], desc: 'Schnelle Hi-Hats, langsamer Beat und ein dröhnender 808-Bass.' }
+  { id: 'trap', name: 'Trap', bpm: 140, kit: 'e808', prog: ['Am', 'Am', 'F', 'G'], desc: 'Schnelle Hi-Hats, langsamer Beat und ein dröhnender 808-Bass.' },
+  { id: 'walzer', name: 'Walzer (3/4)', bpm: 132, kit: 'akustik', prog: ['Am', 'Dm', 'G', 'C'], sig: '3/4', desc: 'Drei Schläge pro Takt: eins-zwei-drei, eins-zwei-drei. Zum Tanzen im Dreivierteltakt.' }
 ];
 const GENRE = Object.fromEntries(GENRES.map(g => [g.id, g]));
+/* Taktarten: n Schläge pro Takt, d = Notenwert eines Schlags. Ein Takt hat n * 16/d Sechzehntel-Schritte. */
+const SIGS = { '2/4': { n: 2, d: 4, name: '2/4', desc: 'Marsch' }, '3/4': { n: 3, d: 4, name: '3/4', desc: 'Walzer' }, '4/4': { n: 4, d: 4, name: '4/4', desc: 'Pop, Rock, Hip-Hop' }, '5/4': { n: 5, d: 4, name: '5/4', desc: 'ungerade, spannend' }, '6/8': { n: 6, d: 8, name: '6/8', desc: 'schaukelnd, Ballade' } };
+const barLenOf = sig => { const s = SIGS[sig] || SIGS['4/4']; return s.n * 16 / s.d; };
+const beatLenOf = sig => 16 / (SIGS[sig] || SIGS['4/4']).d;
 /* Tonarten: alle Loops sind in A-Moll geschrieben und werden beim Einfügen verschoben */
 const KEYS = [
   { id: 'am', name: 'A-Moll', root: 'A', shift: 0, major: 'C-Dur' },
@@ -134,7 +140,7 @@ const KEY = Object.fromEntries(KEYS.map(k => [k.id, k]));
 const keyOf = p => KEY[(p && p.key) || 'am'] || KEY.am;
 const keyLabel = k => `${k.name} · Grundton ${k.root}`;
 const L = []; // Loop-Bibliothek
-function addLoop(genre, id, name, cat, kind, inst, data, role) { L.push({ id: genre + ':' + id, genre, name, cat, kind, inst, data, role, bars: data.len / 16 }); }
+function addLoop(genre, id, name, cat, kind, inst, data, role) { const sig = (GENRE[genre] && GENRE[genre].sig) || '4/4'; L.push({ id: genre + ':' + id, genre, name, cat, kind, inst, data, role, sig, bars: data.len / barLenOf(sig) }); }
 
 (function buildLoops() {
   // POP
@@ -261,6 +267,19 @@ function addLoop(genre, id, name, cat, kind, inst, data, role) { L.push({ id: ge
   addLoop(g, 'bells', 'Trap-Glocken', 'melody', 'inst', 'bells', mel('E5:3 E5:3 C5:2 A4:4 -:4  E5:3 E5:3 F5:2 E5:4 -:4  F5:3 F5:3 E5:2 C5:4 -:4  D5:3 D5:3 B4:2 G4:4 -:4'), 'melody');
   addLoop(g, 'pluck', 'Trap-Pluck', 'melody', 'inst', 'pluck', arpLoop(P, 'x..x..x.x..x..x.', '0210', 12), 'extra');
   addLoop(g, 'str', 'Trap-Streicher', 'chords', 'inst', 'strings', chordLoop(P, 'x-------x-------', -12), 'extra2');
+  // WALZER (3/4): ein Takt = 12 Sechzehntel
+  g = 'walzer'; P = GENRE.walzer.prog;
+  addLoop(g, 'beat', 'Walzer-Beat', 'drums', 'drum', 'akustik', drum({ kick: 'x...........', snare: '....o...o...', hhc: 'x...x...x...' }, 1, 12), 'drumsMain');
+  addLoop(g, 'beat2', 'Walzer mit Becken', 'drums', 'drum', 'akustik', drum({ kick: 'x...........', snare: '....x...x...', hho: 'x...x...x...' }, 1, 12), 'drumsAlt');
+  addLoop(g, 'intro', 'Walzer-Intro', 'drums', 'drum', 'akustik', drum({ kick: 'x...........', hhc: '....x...x...' }, 1, 12), 'drumsIntro');
+  addLoop(g, 'fill', 'Walzer-Fill', 'drums', 'drum', 'akustik', drum({ kick: 'x...........', snare: '....x.x.xxxx', tom: '......x.x...' }, 1, 12), 'drumsFill');
+  addLoop(g, 'bass', 'Walzer-Bass', 'bass', 'inst', 'ebass', bassLoop(P, 'r---........'), 'bass');
+  addLoop(g, 'bass2', 'Walzer-Bass laufend', 'bass', 'inst', 'ebass', bassLoop(P, 'r---f---o---'));
+  addLoop(g, 'piano', 'Walzer-Klavier (um-pa-pa)', 'chords', 'inst', 'piano', chordLoop(P, '....x-..x-..'), 'chords');
+  addLoop(g, 'str', 'Walzer-Streicher', 'chords', 'inst', 'strings', chordLoop(P, 'x-----------'), 'extra');
+  addLoop(g, 'organ', 'Drehorgel', 'chords', 'inst', 'organ', chordLoop(P, '....x...x...', 12));
+  addLoop(g, 'mel', 'Walzer-Melodie', 'melody', 'inst', 'flute', mel('E5:4 A5:4 C6:4  D6:8 A5:4  B5:4 G5:4 D5:4  E5:12', 0, 12), 'melody');
+  addLoop(g, 'bells', 'Walzer-Glocken', 'melody', 'inst', 'bells', arpLoop(P, 'x...x...x...', '012', 12), 'extra2');
 })();
 const LOOP = Object.fromEntries(L.map(l => [l.id, l]));
 
@@ -276,11 +295,12 @@ function buildTemplate(genreId, title) {
   const tC = mk('Akkorde', 'inst', { inst: role('chords').inst, color: CAT.chords.color, vol: 0.7 });
   const tM = mk('Melodie', 'inst', { inst: role('melody').inst, color: CAT.melody.color, vol: 0.72 });
   const ex = role('extra');
-  const tE = mk(ex.name.replace(/^(Pop|House|Lo-Fi|Reggaeton|Rock|Hip-Hop)-/, ''), 'inst', { inst: ex.inst, color: CAT.extra.color, vol: 0.55 });
-  const put = (t, loop, bar, bars) => { if (!loop) return; t.clips.push({ id: uid(), start: bar * 16, len: bars * 16, name: loop.name, color: t.color, src: loop.id, data: clone(loop.data) }); };
+  const tE = mk(ex.name.replace(/^(Pop|House|Lo-Fi|Reggaeton|Rock|Hip-Hop|Funk|Trap|Walzer)-/, ''), 'inst', { inst: ex.inst, color: CAT.extra.color, vol: 0.55 });
+  const BLn = barLenOf(G.sig || '4/4');
+  const put = (t, loop, bar, bars) => { if (!loop) return; t.clips.push({ id: uid(), start: bar * BLn, len: bars * BLn, name: loop.name, color: t.color, src: loop.id, data: clone(loop.data) }); };
   const sections = [];
   let bar = 0;
-  const sec = (name, bars, fn) => { sections.push({ id: uid(), start: bar * 16, len: bars * 16, name }); fn(bar, bars); bar += bars; };
+  const sec = (name, bars, fn) => { sections.push({ id: uid(), start: bar * BLn, len: bars * BLn, name }); fn(bar, bars); bar += bars; };
   sec('Intro', 4, (b, n) => { put(tD, role('drumsIntro'), b, n); put(tC, role('chords'), b, n); put(tE, ex, b, n); });
   sec('Strophe', 8, (b, n) => { put(tD, role('drumsMain'), b, n - 1); put(tD, role('drumsFill'), b + n - 1, 1); put(tB, role('bass'), b, n); put(tC, role('chords'), b, n); });
   sec('Refrain', 8, (b, n) => { put(tD, role('drumsAlt') || role('drumsMain'), b, n); put(tB, role('bass'), b, n); put(tC, role('chords'), b, n); put(tM, role('melody'), b, n); put(tE, ex, b, n); });
@@ -290,9 +310,9 @@ function buildTemplate(genreId, title) {
   if (genreId === 'rock') { tC.fx = []; }
   if (genreId === 'lofi') { tC.fx = [mkFx('lofi', { crush: 0.25, dull: 0.5, mix: 0.6 })]; tM.fx = [mkFx('reverb', { size: 0.6, mix: 0.35 })]; }
   if (genreId === 'house') { tM.fx = [mkFx('delay', { time: 2, fb: 0.35, mix: 0.25 })]; }
-  return { id: uid(), name: title || (G.name + '-Song'), bpm: G.bpm, bars: Math.max(32, bar + 4), tracks, sections, loop: { on: false, start: 0, end: bar * 16 }, genre: genreId, key: 'am', created: Date.now() };
+  return { id: uid(), name: title || (G.name + '-Song'), bpm: G.bpm, sig: G.sig || '4/4', bars: Math.max(32, bar + 4), tracks, sections, loop: { on: false, start: 0, end: bar * BLn }, genre: genreId, key: 'am', created: Date.now() };
 }
-function blankProject(name) { return { id: uid(), name: name || 'Mein Song', bpm: 110, bars: 32, tracks: [], sections: [], loop: { on: false, start: 0, end: 64 }, key: 'am', created: Date.now() }; }
+function blankProject(name) { return { id: uid(), name: name || 'Mein Song', bpm: 110, bars: 32, tracks: [], sections: [], loop: { on: false, start: 0, end: 64 }, key: 'am', sig: '4/4', created: Date.now() }; }
 /* Noten eines Loops in eine andere Tonart verschieben */
 function loopData(loop, keyId) { const d = clone(loop.data); const sh = (KEY[keyId] || KEY.am).shift; if (loop.kind === 'inst' && sh) d.notes.forEach(n => n[2] += sh); return d; }
 
@@ -302,6 +322,8 @@ const FX_DEFS = {
   delay: { name: 'Echo', group: 'Raum', desc: 'Wiederholt den Klang immer leiser, wie ein Echo in den Bergen.', params: [['time', 'Abstand', 1, ['1/16', '1/8', '3/16', '1/4', '3/8']], ['fb', 'Wiederholungen', 0.4], ['mix', 'Menge', 0.3]] },
   filter: { name: 'Filter', group: 'Klangfarbe', desc: 'Schneidet hohe oder tiefe Töne weg. Mit «Bewegung» wird der Filter automatisch hin und her gedreht.', params: [['mode', 'Art', 0, ['Tiefpass', 'Hochpass', 'Bandpass']], ['freq', 'Frequenz', 0.6], ['res', 'Resonanz', 0.2], ['lfo', 'Bewegung', 0, ['Aus', 'An']], ['rate', 'Tempo', 0.4], ['depth', 'Stärke', 0.6]], mod: true },
   transpose: { name: 'Transposer', group: 'Noten', desc: 'Verschiebt alle Töne der Spur höher oder tiefer, ohne dass du die Noten neu schreiben musst. +12 ist genau eine Oktave höher. Bei Audio-Spuren wird der Sound dabei auch schneller oder langsamer.', params: [['semi', 'Halbtöne', 0.5, null, 24, 'semi']], notFor: ['drum'] },
+  voicepitch: { name: 'Stimmhöhe', group: 'Stimme', desc: 'Macht eine Stimme höher oder tiefer, ohne dass sie schneller oder langsamer wird. Tief klingt wie ein Monster, hoch wie eine Maus.', params: [['semi', 'Halbtöne', 0.5, null, 24, 'semi']], onlyFor: ['audio'] },
+  mastering: { name: 'Mastering', group: 'Master', desc: 'Die Endbearbeitung für den ganzen Song: etwas lauter, klarer und gleichmässiger. Profis machen das ganz am Schluss.', params: [['amount', 'Stärke', 0.5], ['tone', 'Klang', 0.5], ['width', 'Breite', 0.5], ['loud', 'Lautheit', 0.4]], onlyFor: ['master'] },
   autotune: { name: 'Auto-Tune', group: 'Stimme', desc: 'Zieht gesungene Töne automatisch auf den nächsten passenden Ton. Wenig Stärke klingt natürlich, ganz viel Stärke klingt wie ein Roboter.', params: [['speed', 'Stärke', 0.7], ['scale', 'Töne', 0, ['A-Moll', 'Alle Töne']]], onlyFor: ['audio'] },
   wam: { name: 'Web-Plugin', group: 'Web-Plugins', desc: 'Ein Effekt aus dem Internet (Web Audio Module). Braucht Internet und läuft in der Datei AL-DAW.html.', params: [] },
   duck: { name: 'Ducker (Sidechain)', group: 'Lautstärke', desc: 'Macht diese Spur automatisch kurz leiser, sobald auf einer anderen Spur etwas spielt, zum Beispiel ein Klatschen oder Hi-Hats. So hört man das Klatschen besser, und die Musik «atmet» im Takt. Profis nennen das Sidechain-Kompressor.', params: [['amount', 'Wie stark', 0.6], ['sens', 'Empfindlich', 0.6], ['attack', 'Ducken', 0.15], ['release', 'Zurückkommen', 0.4]] },
@@ -312,6 +334,25 @@ const FX_DEFS = {
   chorus: { name: 'Chorus', group: 'Bewegung', desc: 'Lässt einen Klang klingen, als würden mehrere gleichzeitig spielen. Breit und schwebend.', params: [['rate', 'Tempo', 0.4], ['depth', 'Stärke', 0.6], ['mix', 'Menge', 0.5]], mod: true }
 };
 function mkFx(type, over) { const d = FX_DEFS[type]; const p = {}; d.params.forEach(([k, , v]) => p[k] = v); Object.assign(p, over || {}); return { id: uid(), type, on: true, p }; }
+
+/* ---------- Voreinstellungen für Mastering und Stimm-Effekte ---------- */
+const MASTER_PRESETS = {
+  'Natürlich': { amount: 0.35, tone: 0.5, width: 0.5, loud: 0.3 },
+  'Laut (Pop)': { amount: 0.7, tone: 0.58, width: 0.55, loud: 0.75 },
+  'Warm': { amount: 0.45, tone: 0.32, width: 0.45, loud: 0.4 },
+  'Hell und klar': { amount: 0.45, tone: 0.72, width: 0.55, loud: 0.45 },
+  'Breit': { amount: 0.4, tone: 0.55, width: 0.85, loud: 0.4 }
+};
+const semiVal = s => (s + 12) / 24;
+const VOICE_PRESETS = {
+  'Roboter': [['autotune', { speed: 1, scale: 1 }], ['chorus', { rate: 0.2, depth: 0.3, mix: 0.3 }], ['lofi', { crush: 0.25, dull: 0.2, mix: 0.35 }]],
+  'Monster': [['voicepitch', { semi: semiVal(-7) }], ['dist', { drive: 0.25, tone: 0.35, mix: 0.5 }], ['reverb', { size: 0.5, mix: 0.25 }]],
+  'Mausstimme': [['voicepitch', { semi: semiVal(8) }], ['eq', { low: 0.35, mid: 0.5, high: 0.65 }]],
+  'Radio': [['filter', { mode: 2, freq: 0.55, res: 0.25, lfo: 0 }], ['dist', { drive: 0.2, tone: 0.5, mix: 0.4 }]],
+  'Halle': [['reverb', { size: 0.95, mix: 0.55 }]],
+  'Echo am Berg': [['delay', { time: 3, fb: 0.55, mix: 0.4 }], ['reverb', { size: 0.6, mix: 0.2 }]],
+  'Ausserirdisch': [['voicepitch', { semi: semiVal(3) }], ['tremolo', { mode: 0, rate: 0.75, depth: 0.7 }], ['chorus', { rate: 0.6, depth: 0.8, mix: 0.5 }]]
+};
 
 /* ---------- Hilfsfunktionen ---------- */
 function uid() { return Math.random().toString(36).slice(2, 10); }

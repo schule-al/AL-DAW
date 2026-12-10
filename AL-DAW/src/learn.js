@@ -1,12 +1,12 @@
 /* ================= AL-DAW Lernpfad ================= */
 const FEATURE_NAMES = {
-  transport: 'Abspielen und Stoppen', loop: 'Schleife', tempo: 'Tempo', help: 'Hilfe', mixer: 'Mixer (Stumm, Solo, Lautstärke, Panorama)', edit: 'Clips bearbeiten',
-  loops: 'Loop-Bibliothek', addtrack: 'Neue Spuren', arrange: 'Song-Abschnitte und Schleife', sounds: 'Eigene Sounds', fx: 'Effekte', mod: 'Bewegungs-Effekte (Modulation)',
-  drums: 'Drum-Sequencer', instruments: 'Instrumente und Piano-Roll', export: 'Song exportieren'
+  transport: 'Abspielen und Stoppen', loop: 'Schleife', tempo: 'Tempo', help: 'Hilfe', mixer: 'Mixer (Stumm, Solo, Lautstärke, Panorama, Master)', edit: 'Clips bearbeiten, schneiden und blenden',
+  loops: 'Loop-Bibliothek', addtrack: 'Neue Spuren', arrange: 'Song-Abschnitte, Schleife, Taktart und Automation', sounds: 'Eigene Sounds und Aufnahmen auf der Spur', fx: 'Effekte, Stimm-Effekte und Mastering', mod: 'Bewegungs-Effekte (Modulation)',
+  drums: 'Drum-Sequencer', instruments: 'Instrumente, Piano-Roll, Akkord-Tasten und Sampler', export: 'Song exportieren (WAV und MP3)'
 };
 const ownClip = (c) => !c.src;
 const allClips = p => p.tracks.flatMap(t => t.clips.map(c => ({ c, t })));
-const songEndBars = p => Math.ceil(Math.max(0, ...allClips(p).map(({ c }) => c.start + c.len)) / 16);
+const songEndBars = p => Math.ceil(Math.max(0, ...allClips(p).map(({ c }) => c.start + c.len)) / barLenOf(p.sig));
 
 const MISSIONS = [
   { id: 'm1', title: 'Willkommen im Studio', unlock: ['transport', 'loop', 'tempo', 'help'], project: { type: 'template', genre: 'pop', name: 'Mein erster Song' },
@@ -36,7 +36,9 @@ const MISSIONS = [
       { id: 'resize', text: 'Zieh am rechten Rand eines Clips, um ihn länger zu machen.', hint: 'Fahre an den rechten Rand, bis der Pfeil ↔ erscheint. Der Inhalt wiederholt sich dann.', ev: 'resize' },
       { id: 'dup', text: 'Kopiere einen Clip mit «Duplizieren».', hint: 'Wähle einen Clip aus. Unten rechts erscheint der Knopf «Duplizieren». Strg + D geht auch. Die Kopie landet direkt dahinter.', ev: 'duplicate' },
       { id: 'del', text: 'Lösche einen Clip.', hint: 'Wähle einen Clip aus und drücke unten rechts auf «Löschen» oder auf die Entf-Taste.', ev: 'delete' },
-      { id: 'undo', text: 'Mach etwas rückgängig mit ↶.', hint: 'Der Knopf ↶ ist oben links neben dem Projektnamen. Strg + Z geht auch.', ev: 'undo' }
+      { id: 'undo', text: 'Mach etwas rückgängig mit ↶.', hint: 'Der Knopf ↶ ist oben links neben dem Projektnamen. Strg + Z geht auch.', ev: 'undo' },
+      { id: 'split', text: 'Teile einen Clip in zwei Stücke.', hint: 'Klicke oben auf die Schere und dann auf einen Clip. Oder wähle einen Clip, setze den Abspielkopf und drücke unten auf «Teilen» (Strg + E).', ev: 'split', optional: true },
+      { id: 'fade', text: 'Lass einen Clip langsam lauter werden (Einblenden).', hint: 'Wähle einen Clip aus. Oben links und rechts am Clip erscheinen kleine weisse Ecken. Zieh die linke Ecke nach rechts.', ev: 'fade', optional: true }
     ] },
   { id: 'm4', title: 'Loops aus der Bibliothek', unlock: ['loops', 'addtrack'], project: { type: 'choice', name: 'Mein Loop-Song' },
     intro: 'Links ist die Bibliothek mit vielen Loops. Ein Loop ist ein kurzes Musikstück, das man immer wiederholen kann. Loops passen zusammen, wenn sie in derselben Tonart sind. Die Tonart deines Songs steht oben, zum Beispiel A-Moll.',
@@ -55,7 +57,8 @@ const MISSIONS = [
       { id: 'length', text: 'Mach deinen Song mindestens 16 Takte lang.', hint: 'Verlängere Clips am rechten Rand oder kopiere sie mit «Duplizieren».', state: p => songEndBars(p) >= 16 },
       { id: 'tracks', text: 'Benutze mindestens 3 Spuren.', hint: 'Zieh neue Loops unter die letzte Spur.', state: p => p.tracks.filter(t => t.clips.length).length >= 3 },
       { id: 'loop', text: 'Zieh oben in der Taktleiste einen Bereich auf. Dieser Teil wird dann immer wiederholt.', hint: 'Halte die Maus in der Taktleiste gedrückt und zieh nach rechts. Jetzt wird nur noch dieser Teil wiederholt, zum Beispiel nur der Refrain. Mit dem Schleifen-Knopf ⟳ schaltest du die Wiederholung ein und aus.', ev: 'loopRegion' },
-      { id: 'rename', text: 'Gib einer Spur einen eigenen Namen.', hint: 'Doppelklicke auf den Namen der Spur.', ev: 'rename' }
+      { id: 'rename', text: 'Gib einer Spur einen eigenen Namen.', hint: 'Doppelklicke auf den Namen der Spur.', ev: 'rename' },
+      { id: 'auto', text: 'Lass eine Spur mit einer Automation langsam lauter werden.', hint: 'Drücke im Spurkopf auf A. Unter der Spur erscheint eine Linie. Klicke darauf, um Punkte zu setzen, und zieh sie nach oben oder unten. Doppelklick auf einen Punkt löscht ihn.', ev: 'autoPoint', optional: true }
     ] },
   { id: 'm6', title: 'Eigene Sounds', unlock: ['sounds'],
     intro: 'Du kannst auch eigene Geräusche benutzen: eine Aufnahme von deiner Stimme, ein Klatschen oder ein Geräusch vom Pausenplatz. Solche Clips heissen Audio-Clips.',
@@ -64,7 +67,8 @@ const MISSIONS = [
       { id: 'upload', text: 'Lade einen eigenen Sound hoch (zum Beispiel eine MP3- oder WAV-Datei).', hint: 'Klicke auf «Sound hochladen». Wenn du keine Datei hast, frag deine Lehrperson oder überspring diesen Schritt.', ev: 'upload', optional: true },
       { id: 'place', text: 'Zieh einen Sound auf die Spuren.', hint: 'Sounds kommen auf eine Audio-Spur. Zieh ihn unter die letzte Spur, dann entsteht eine neue.', ev: 'audioAdd' },
       { id: 'pitch', text: 'Ändere die Tonhöhe eines Sounds.', hint: 'Klicke auf den Audio-Clip. Unten erscheint der Clip-Editor mit dem Regler «Tonhöhe».', ev: 'pitch' },
-      { id: 'rev', text: 'Spiel einen Sound rückwärts ab.', hint: 'Im Clip-Editor gibt es den Knopf «Rückwärts».', ev: 'reverse' }
+      { id: 'rev', text: 'Spiel einen Sound rückwärts ab.', hint: 'Im Clip-Editor gibt es den Knopf «Rückwärts».', ev: 'reverse' },
+      { id: 'recTrack', text: 'Nimm dich direkt auf eine Spur auf: Sing oder sprich zur Musik.', hint: 'Wähle eine Audio-Spur aus (oder gar keine Spur) und drücke oben auf den roten Knopf. Zuerst zählt AL-DAW vor, dann läuft der Song. Nochmals drücken beendet die Aufnahme. Kopfhörer helfen!', ev: 'recTrack', optional: true }
     ] },
   { id: 'm7', title: 'Effekte', unlock: ['fx'],
     intro: 'Effekte verändern den Klang einer ganzen Spur. Sie stehen hintereinander in einer Kette: Der Klang geht von links nach rechts durch alle Effekte.',
@@ -75,7 +79,8 @@ const MISSIONS = [
       { id: 'knob', text: 'Dreh an einem Effekt-Regler.', hint: 'Zieh den Regler mit der Maus nach oben oder unten. Doppelklick setzt ihn zurück.', ev: 'fxParam' },
       { id: 'bypass', text: 'Schalte einen Effekt aus und wieder ein. Hörst du den Unterschied?', hint: 'Jeder Effekt hat oben links einen kleinen Schalter.', ev: 'fxToggle', n: 2 },
       { id: 'autotune', text: 'Probiere Auto-Tune auf einer Audio-Spur mit deiner Stimme.', hint: 'Nimm deine Stimme auf oder lade eine Aufnahme hoch, zieh sie auf eine Audio-Spur und füge dort den Effekt «Auto-Tune» hinzu.', ev: 'fxAdd', test: d => d === 'autotune', optional: true },
-      { id: 'more', text: 'Probiere noch einen dritten Effekt aus, zum Beispiel Verzerrung oder Lo-Fi.', hint: 'Du kannst Effekte mit ✕ auch wieder entfernen.', ev: 'fxAdd', n: 3 }
+      { id: 'more', text: 'Probiere noch einen dritten Effekt aus, zum Beispiel Verzerrung oder Lo-Fi.', hint: 'Du kannst Effekte mit ✕ auch wieder entfernen.', ev: 'fxAdd', n: 3 },
+      { id: 'voice', text: 'Verwandle deine Stimme mit einem Stimm-Effekt, zum Beispiel «Monster» oder «Roboter».', hint: 'Wähle eine Audio-Spur mit deiner Aufnahme. Bei «Spur & Effekte» gibt es die Karte «Stimm-Effekte».', ev: 'voicePreset', optional: true }
     ] },
   { id: 'm8', title: 'Bewegung im Klang', unlock: ['mod'],
     intro: 'Manche Effekte bewegen sich von selbst. Das nennt man Modulation: Ein unsichtbarer Arm dreht automatisch an einem Regler, schnell oder langsam.',
@@ -109,7 +114,8 @@ const MISSIONS = [
       { id: 'rec', text: 'Nimm eine Melodie live auf und quantisiere sie.', hint: 'Wähle deinen Clip, drücke in der Piano-Roll auf «Aufnahme» und spiel mit der Tastatur. Schalte «Ins Raster» aus, wenn du die Noten erst danach mit «Quantisieren» geradeziehen willst.', ev: 'quantize', optional: true },
       { id: 'fm', text: 'Bau dir mit dem FM-Synthesizer einen eigenen Klang.', hint: 'Wähle bei «Spur & Effekte» das Instrument «FM-Synthesizer». Es hat ein Regler-Zeichen, weil du es selbst einstellen kannst.', ev: 'synthParam', optional: true },
       { id: 'transp', text: 'Verschiebe deine Melodie mit dem Transposer um eine Oktave.', hint: 'Füge bei «+ Effekt» den Transposer hinzu und stelle +12 oder −12 ein.', ev: 'fxParam', test: d => d.type === 'transpose', optional: true },
-      { id: 'inst', text: 'Wechsle das Instrument der Spur.', hint: 'Unter «Spur & Effekte» kannst du das Instrument wählen.', ev: 'instChange' }
+      { id: 'inst', text: 'Wechsle das Instrument der Spur.', hint: 'Unter «Spur & Effekte» kannst du das Instrument wählen.', ev: 'instChange' },
+      { id: 'chords', text: 'Spiel Akkorde mit den Akkord-Tasten oder probiere den Sampler.', hint: 'Wähle eine Instrument-Spur. Bei «Spur & Effekte» findest du die Akkord-Tasten. Mit «Einfügen» wird eine Akkordfolge zum Clip. Der Sampler macht aus einem Sound ein Instrument.', ev: 'instExtra', optional: true }
     ] },
   { id: 'm11', title: 'Dein eigener Song', unlock: ['export'], project: { type: 'choice', name: 'Mein Song' },
     intro: 'Jetzt kannst du alles! Erstelle einen eigenen Song. Wenn alle Punkte erfüllt sind, ist das Freie Studio für dich freigeschaltet.',
@@ -121,7 +127,8 @@ const MISSIONS = [
       { id: 'own', text: 'Benutze mindestens einen Clip, den du selbst gemacht hast (Beat oder Melodie).', hint: 'Doppelklicke in eine Spur und fülle den Clip im Editor.', state: p => allClips(p).some(({ c, t }) => ownClip(c) && t.kind !== 'audio' && (c.data.notes ? c.data.notes.length > 2 : Object.values(c.data.rows).flat().filter(v => v > 0).length > 3)) },
       { id: 'fx', text: 'Benutze mindestens einen Effekt.', hint: 'Unter «Spur & Effekte».', state: p => p.tracks.some(t => t.fx.length) },
       { id: 'save', text: 'Speichere deinen Song mit Strg + S oder dem Knopf «Speichern».', hint: 'Wähle beim ersten Mal einen Ordner. Danach speichert AL-DAW dort sofort und alle 3 Minuten automatisch.', ev: 'save', optional: true },
-      { id: 'export', text: 'Exportiere deinen Song als Audiodatei.', hint: 'Im Menü ☰ findest du «Song exportieren». Der Song wird einmal ganz abgespielt und dabei aufgenommen.', ev: 'export', optional: true }
+      { id: 'master', text: 'Gib deinem Song mit dem Mastering den letzten Schliff.', hint: 'Unter der letzten Spur ist die Master-Spur. Drücke dort auf «Mastering» und probiere die Voreinstellungen.', ev: 'mastering', optional: true },
+      { id: 'export', text: 'Exportiere deinen Song als Audiodatei (WAV oder MP3).', hint: 'Im Menü ☰ findest du «Song exportieren …». WAV hat die beste Qualität, MP3 ist eine kleinere Datei.', ev: 'export', optional: true }
     ] }
 ];
 
@@ -136,11 +143,49 @@ const HELP = {
   loopbtn: ['Schleife', 'Wenn die Schleife an ist (gelb), fängt die Musik am Ende des gelben Bereichs in der Taktleiste wieder von vorne an. So läuft sie ohne Pause weiter, während du arbeitest. Ab Mission 5 kannst du den Bereich selbst aufziehen.'],
   metro: ['Metronom', 'Spielt bei jedem Schlag ein «Klick». So hörst du das Tempo genau.'],
   bpm: ['Tempo (BPM)', 'BPM heisst «Beats per Minute», also Schläge pro Minute. 60 BPM ist ein Schlag pro Sekunde. Mehr BPM = schnellere Musik.'],
-  position: ['Position', 'Zeigt, wo der Song gerade ist: Takt . Schlag. Ein Takt hat 4 Schläge.'],
-  grid: ['Raster', 'Bestimmt, wo Clips beim Verschieben einrasten: an ganzen Takten, halben Takten oder einzelnen Schlägen.'],
+  position: ['Position', 'Zeigt, wo der Song gerade ist: Takt . Schlag. Bei 4/4 hat ein Takt 4 Schläge, bei 3/4 drei.'],
+  grid: ['Raster', 'Bestimmt, wo Clips beim Verschieben, Teilen und Zeichnen einrasten: an ganzen Takten, halben Takten, einzelnen Schlägen oder Sechzehnteln.'],
+  sig: ['Taktart', 'Wie viele Schläge ein Takt hat. 4/4 ist am häufigsten (Pop, Rock, Hip-Hop). 3/4 ist ein Walzer: «eins-zwei-drei». 6/8 schaukelt. Die Musikrichtung «Walzer» hat passende Loops in 3/4.'],
+  bpmAuto: ['Tempo mit Kurve', 'Dein Song hat eine Tempo-Automation auf der Master-Spur. Das Tempo ändert sich darum während des Songs. Die Zahl hier gilt nur, wenn du die Tempo-Linie löschst.'],
+  recTop: ['Aufnehmen', 'Nimmt auf die ausgewählte Spur auf. Bei einer Audio-Spur (oder wenn keine Spur gewählt ist) nimmt das Mikrofon auf: Erst wird vorgezählt, dann läuft der Song und du singst oder sprichst dazu. Bei einer Instrument- oder Schlagzeug-Spur spielst du Noten mit der Tastatur oder einem MIDI-Keyboard.'],
+  cutTool: ['Schere', 'Wenn die Schere an ist, teilt ein Klick einen Clip an dieser Stelle in zwei Stücke. Klicke nochmals auf die Schere, um sie auszuschalten. Tastenkürzel ohne Schere: Strg + E teilt den gewählten Clip beim Abspielkopf.'],
+  loadChip: ['Computer-Last', 'Zeigt, wie stark dein Computer arbeitet: ein grüner Strich ist entspannt, drei rote Striche sind überlastet. Klick darauf schaltet den Leistungs-Modus ein oder aus. Er macht weniger Anzeigen und spielt höchstens 24 Töne gleichzeitig.'],
+  midiChip: ['MIDI-Keyboard', 'Ein MIDI-Keyboard ist verbunden. Wähle eine Instrument- oder Schlagzeug-Spur und spiel darauf. Fest anschlagen macht die Töne lauter.'],
+  autoBtn: ['Automation (A)', 'Öffnet unter der Spur eine Linie. Damit veränderst du die Lautstärke, das Panorama oder einen Effekt-Regler automatisch im Lauf des Songs, zum Beispiel langsam lauter werden.'],
+  autoBtnMaster: ['Automation (A)', 'Öffnet unter der Master-Spur eine Linie für die Gesamtlautstärke oder das Tempo. So wird der Song zum Beispiel am Schluss langsamer oder leiser.'],
+  autoRow: ['Automations-Linie', 'Oben wählst du, was sich verändern soll. Klicke auf die Linie, um einen Punkt zu setzen. Zieh Punkte nach oben (mehr) oder unten (weniger). Doppelklick oder Rechtsklick auf einen Punkt löscht ihn.'],
+  fadeIn: ['Einblenden', 'Zieh diese Ecke nach rechts: Der Clip fängt leise an und wird langsam lauter.'],
+  fadeOut: ['Ausblenden', 'Zieh diese Ecke nach links: Der Clip wird am Ende langsam leiser.'],
+  clipSplit: ['Teilen', 'Teilt den ausgewählten Clip beim Abspielkopf in zwei Stücke. Tastenkürzel: Strg + E.'],
+  tabText: ['Liedtext', 'Ein Notizblock für deinen Liedtext und deine Ideen. Er wird mit dem Song gespeichert.'],
+  lyricsTpl: ['Abschnitte einfügen', 'Schreibt die Namen deiner Song-Abschnitte (Strophe, Refrain …) in den Text, damit du weisst, wo welcher Text hingehört.'],
+  lyricsSave: ['Als Textdatei speichern', 'Speichert nur den Liedtext als .txt-Datei, zum Beispiel zum Ausdrucken.'],
+  masterRow: ['Master-Spur', 'Hier fliessen alle Spuren zusammen. Was du hier einstellst, gilt für den ganzen Song.'],
+  masterVol: ['Gesamtlautstärke', 'Die Lautstärke des ganzen Songs.'],
+  masterBtn: ['Mastering', 'Die Endbearbeitung: Der ganze Song wird etwas lauter, klarer und gleichmässiger. Probiere die Voreinstellungen aus.'],
+  mastAmount: ['Stärke', 'Wie stark das Mastering laute und leise Stellen angleicht. Viel klingt kräftig, zu viel klingt gequetscht.'],
+  mastTone: ['Klang', 'Nach links wird der Song wärmer (mehr Tiefen), nach rechts heller und klarer (mehr Höhen).'],
+  mastWidth: ['Breite', 'Nach rechts klingt der Song breiter, nach links schmaler. Mit Kopfhörern hörst du es am besten.'],
+  mastLoud: ['Lautheit', 'Macht den ganzen Song lauter. Ein Schutz am Schluss verhindert, dass es kratzt.'],
+  mastPreset: ['Voreinstellungen', 'Fertige Einstellungen für das Mastering. «Natürlich» verändert wenig, «Laut (Pop)» macht den Song kräftig.'],
+  mastMeter: ['Gezähmt', 'Zeigt, wie viel leiser das Mastering die lautesten Stellen gerade macht. Ein bisschen ist gut, sehr viel klingt gequetscht.'],
+  voicePreset: ['Stimm-Effekte', 'Fertige Effekt-Ketten für deine Stimme. Ein Klick ersetzt alle Effekte dieser Spur. Du kannst danach jeden Effekt einzeln verändern.'],
+  voiceOff: ['Alle Effekte weg', 'Entfernt alle Effekte dieser Spur. Dann hörst du wieder deine echte Stimme.'],
+  voicepitch: ['Stimmhöhe', 'Macht deine Stimme höher oder tiefer, ohne dass sie schneller oder langsamer wird. −7 klingt wie ein Monster, +8 wie eine Maus.'],
+  sampSound: ['Sound', 'Dieser Sound wird zum Instrument. Nimm einen eigenen Sound oder ein Geräusch aus der Liste.'],
+  sampRoot: ['Grundton', 'Bei dieser Taste klingt der Sound ganz normal. Höhere Tasten spielen ihn höher, tiefere tiefer.'],
+  sampAttack: ['Einblenden', 'Wie langsam der Sound beim Anschlagen lauter wird.'],
+  sampRelease: ['Ausklingen', 'Wie lange der Sound nach dem Loslassen der Taste noch nachklingt.'],
+  sampLoop: ['Wiederholen', 'Wenn eingeschaltet, wiederholt sich der Sound, solange du die Taste hältst.'],
+  chordPads: ['Akkord-Tasten', 'Jede Taste spielt einen ganzen Akkord. Alle passen zur Tonart deines Songs. Moll klingt eher traurig, Dur eher fröhlich. Probiere Am, F, C, G nacheinander!'],
+  chordStyle: ['Spielart', '«Halten» spielt alle Töne gleichzeitig, «Anschlag» kurz nacheinander wie auf einer Gitarre, «Arpeggio» einen Ton nach dem anderen im Takt.'],
+  chordSeq: ['Akkordfolge', 'Wähle vier Akkorde. Jeder dauert einen Takt.'],
+  chordPat: ['Begleitmuster', 'Wie die Akkorde gespielt werden: lange Töne, im Rhythmus, als Arpeggio, wie ein Walzer (Um-pa-pa) oder wie eine Gitarre.'],
+  chordInsert: ['Einfügen', 'Macht aus der Akkordfolge einen Clip an der Abspielposition auf dieser Spur.'],
+  takes: ['Versuche', 'Du hast an derselben Stelle mehrmals aufgenommen. Wähle den Versuch, der dir am besten gefällt.'],
   zoom: ['Zoom', 'Macht die Zeitleiste breiter oder schmaler, damit du mehr Details oder mehr vom Song siehst.'],
   mission: ['Lernpfad', 'Hier siehst du deine aktuelle Mission. Klicke darauf, um die Missionen ein- oder auszublenden.'],
-  menu: ['Menü', 'Neues Projekt, Vorlagen öffnen, gespeicherte Songs, Export und Einstellungen.'],
+  menu: ['Menü', 'Neues Projekt, Vorlagen öffnen, gespeicherte Songs, Export, MIDI-Keyboard, Leistungs-Modus und Einstellungen.'],
   helpbtn: ['Hilfe', 'Wenn die Hilfe eingeschaltet ist, erklärt dir AL-DAW alles, worüber du mit der Maus fährst. Nochmals klicken schaltet sie aus.'],
   browser: ['Bibliothek', 'Hier findest du Loops, Instrumente und Sounds. Zieh sie nach rechts in deine Spuren.'],
   tabLoops: ['Loops', 'Fertige Musikstücke aus 8 Musikrichtungen. Du kannst sie in verschiedenen Tonarten einfügen.'],
@@ -196,7 +241,7 @@ const HELP = {
   qStrength: ['Stärke', 'Wie stark Noten ins Raster gezogen werden: 100 % ganz genau, 50 % nur halb.'],
   loopKey: ['Tonart', 'In welcher Tonart die Loops eingefügt werden. Nimm dieselbe Tonart wie dein Song, dann passt alles zusammen.'],
   keyBtn: ['Tonart des Songs', 'Die Tonart deines Songs. Der Grundton ist der Ton, auf dem sich die Musik «zu Hause» anfühlt. Wenn du sie änderst, werden alle Noten mitverschoben.'],
-  saveBtn: ['Speichern', 'Speichert deinen Song sofort (Strg + S). Beim ersten Mal wählst du einen Ordner. Danach legt AL-DAW dort alle 3 Minuten zusätzlich eine Autosave-Datei an.'],
+  saveBtn: ['Speichern', 'Speichert deinen Song sofort als .aldaw-Datei (Strg + S). Darin ist alles: Spuren, Noten, Effekte und deine eigenen Sounds. Beim ersten Mal wählst du einen Ordner. Danach legt AL-DAW dort alle 3 Minuten zusätzlich eine Autosave-Datei an.'],
   missionPrev: ['Vorherige Mission', 'Geht zur Mission davor zurück.'],
   missionNext: ['Nächste Mission', 'Geht zur nächsten Mission, wenn du sie schon freigeschaltet hast.'],
   audioWave: ['Audio-Welle', 'So sieht dein Sound aus. Hohe Ausschläge sind laute Stellen.'],

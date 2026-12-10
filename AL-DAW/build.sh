@@ -31,8 +31,15 @@ echo '<div id="app"><header id="top"></header><main id="main"><aside id="browser
 echo '<script>'
 echo "const ALDAW_VERSION = '$VERSION';"
 echo "const ALDAW_CHANGES = $CHANGES;"
-cat src/engine.js src/content.js src/learn.js src/app.js src/save.js src/ui.js src/editors.js src/screens.js
+cat src/engine.js src/content.js src/learn.js src/app.js src/save.js src/pro.js src/ui.js src/editors.js src/screens.js
 echo '</script>'
 } > dist/al-daw.html
-{ echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>'; cat dist/al-daw.html; echo '</body></html>'; } > dist/AL-DAW.html
+SEARCH='AL-DAW ist ein Musikstudio im Browser für Schulkinder der 5. und 6. Klasse: Spuren, Loops aus mehreren Musikrichtungen, Drum-Sequencer, Piano-Roll, Effekte, Automation und Mastering. Ein Lernpfad mit Missionen schaltet die Funktionen Schritt für Schritt frei. Dunkle Oberfläche im Stil einer Profi-DAW mit Arrangement-Ansicht.'
+{ echo '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  echo '<title>AL-DAW</title>'
+  echo "<meta name=\"claude:search\" content=\"$SEARCH\">"
+  sed '1,2d' dist/al-daw.html | sed '/^<div id="app">/,$d'
+  echo '</head><body>'
+  sed -n '/^<div id="app">/,$p' dist/al-daw.html
+  echo '</body></html>'; } > dist/AL-DAW.html
 echo "AL-DAW $VERSION gebaut: $(wc -c < dist/AL-DAW.html) Bytes"
