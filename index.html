@@ -47,17 +47,19 @@ footer{border-top:2px solid var(--line);padding:26px 0 40px;color:var(--soft);fo
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
 @media (max-width:760px){.feat,.feat.rev{grid-template-columns:1fr;gap:18px}.feat.rev .txt{order:0}.band{padding:40px 0 44px}}
 </style>
+<script src="https://schule-al.github.io/status.js" defer></script>
 </head>
 <body>
 <header class="band">
  <div class="wrap">
   <h1 class="mark">AL-<span>DAW</span></h1>
-  <p class="lead">Ein Musikstudio im Browser: Spuren, Clips, Loops und Instrumente. Im Lernpfad lernen die Kinder in 11 Missionen, wie ein Song entsteht. Ohne Installation und ohne Konto.</p>
+  <p class="lead">Die Kinder bauen eigene Songs aus fertigen Klangstücken und Instrumenten. Ein Lernpfad mit 11 kurzen Missionen führt Schritt für Schritt ein. Ohne Installation und ohne Konto.</p>
+      <div class="al-status-box" data-app="AL-DAW"><span class="al-status">Alpha · in Entwicklung</span><span>Wir sind noch dran. Die App wurde noch nicht mit Kindern getestet, Fehler sind möglich.</span></div>
   <div class="actions">
    <a class="btn primary" href="AL-DAW/dist/AL-DAW.html">App öffnen</a>
    <a class="btn ghost" href="AL-DAW/dist/AL-DAW.html" download="AL-DAW.html">Herunterladen</a>
   </div>
-  <p class="meta"><span id="ver">Alpha-Version</span> · für Chrome und Edge · <a href="https://github.com/schule-al/AL-DAW/blob/main/AL-DAW/CHANGELOG.md">Was ist neu?</a></p>
+  <p class="meta"><span id="ver">Version</span> · für Chrome und Edge · <a href="https://github.com/schule-al/AL-DAW/blob/main/AL-DAW/CHANGELOG.md">Was ist neu?</a></p>
  </div>
 </header>
 <main class="wrap">
@@ -85,7 +87,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 2
 <footer><div class="wrap"><span>Entwickelt mit Claude am Schulhaus Altstetterstrasse, Zürich</span><span>Frei nutzbar für Schulen (<a href="https://github.com/schule-al/AL-DAW/blob/main/LICENSE">Lizenz CC BY-NC 4.0</a>) · <a href="https://github.com/schule-al/AL-DAW">Code auf GitHub</a></span></div></footer>
 <script>
 // Versionsnummer aus CHANGELOG.md lesen, damit diese Seite nie von Hand angepasst werden muss
-fetch('AL-DAW/CHANGELOG.md').then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/^##\s+\[?(\d+\.\d+(?:\.\d+)?)(?:-(alpha|beta))?/mi);if(m)document.getElementById('ver').textContent=(m[2]?m[2][0].toUpperCase()+m[2].slice(1)+' ':'Version ')+m[1]}).catch(()=>{});
+fetch('AL-DAW/CHANGELOG.md').then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/^##\s+\[?(\d+\.\d+(?:\.\d+)?)(?:-(alpha|beta))?/mi);if(m)document.getElementById('ver').textContent='Version '+m[1]}).catch(()=>{});
 </script>
 </body>
 </html>
